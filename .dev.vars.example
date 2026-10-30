@@ -1,0 +1,4 @@
+# Copy to .dev.vars for local development. Never commit .dev.vars.
+# Set to 1 only when testing from a phone over plain http on your LAN
+# (Secure cookies are dropped on http://192.168.x.x).
+DEV_INSECURE_COOKIE=0
