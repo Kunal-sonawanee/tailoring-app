@@ -22,18 +22,27 @@ export const BAR: Record<Priority, string> = {
 };
 
 export const STATUS_CHIP: Record<Status, string> = {
-  received: "bg-blue-100 text-blue-900",
-  stitching: "bg-purple-100 text-purple-900",
-  ready: "bg-green-100 text-green-900",
-  delivered: "bg-gray-200 text-gray-800",
-  cancelled: "bg-gray-100 text-gray-500 line-through",
+  received: "bg-blue-50 text-blue-900 ring-1 ring-blue-200",
+  stitching: "bg-brand-soft text-brand-dark ring-1 ring-brand/20",
+  ready: "bg-green-50 text-green-900 ring-1 ring-green-200",
+  delivered: "bg-gray-100 text-gray-700 ring-1 ring-gray-200",
+  cancelled: "bg-gray-100 text-gray-500 line-through ring-1 ring-gray-200",
+};
+
+/** Small dot inside the status chip, so each step is easy to spot. */
+export const STATUS_DOT: Record<Status, string> = {
+  received: "bg-blue-500",
+  stitching: "bg-brand",
+  ready: "bg-green-600",
+  delivered: "bg-gray-400",
+  cancelled: "bg-gray-300",
 };
 
 /** The word that goes with a colour: उशीर (late) for red, लवकर (soon) for orange. */
 export function PriorityWord({ p }: { p: Priority }) {
   const { t } = useTranslation();
-  if (p === "red") return <span className="font-semibold text-red-700">{t("priority.late")}</span>;
-  if (p === "orange") return <span className="font-semibold text-orange-700">{t("priority.soon")}</span>;
+  if (p === "red") return <span className="rounded-full bg-red-50 px-2 font-semibold text-red-700 ring-1 ring-red-200">{t("priority.late")}</span>;
+  if (p === "orange") return <span className="rounded-full bg-orange-50 px-2 font-semibold text-orange-700 ring-1 ring-orange-200">{t("priority.soon")}</span>;
   return null;
 }
 
@@ -69,18 +78,23 @@ export function OrderRow({ order, onChanged }: { order: OrderListItem; onChanged
   return (
     <li
       onClick={() => navigate(`/orders/${order.id}`)}
-      className="flex cursor-pointer overflow-hidden rounded-xl bg-white shadow-sm active:bg-gray-50"
+      className="flex cursor-pointer overflow-hidden rounded-card border border-gray-200/70 bg-white shadow-card transition-shadow hover:shadow-md active:bg-gray-50"
     >
-      <span className={`w-2 shrink-0 ${BAR[p]}`} aria-hidden="true" />
-      <div className="flex min-w-0 flex-1 items-center gap-2 px-3 py-2">
+      <span className={`w-1.5 shrink-0 ${BAR[p]}`} aria-hidden="true" />
+      {/* The name gets the full width; WhatsApp and the status chip sit beside the details below it. */}
+      <div className="flex min-w-0 flex-1 flex-col gap-1 px-3 py-3 md:px-4">
+        <div className="flex items-center gap-2">
+          <span className="shrink-0 rounded-md bg-gray-100 px-1.5 text-base font-bold text-gray-700">#{order.orderNo}</span>
+          <span className="truncate text-lg font-semibold">{order.customerName}</span>
+        </div>
+        <div className="flex items-end gap-2">
         <div className="min-w-0 flex-1">
-          <div className="flex items-baseline gap-2">
-            <span className="text-lg font-bold">#{order.orderNo}</span>
-            <span className="truncate text-lg">{order.customerName}</span>
-          </div>
-          <div className="flex flex-wrap gap-x-2 text-base text-muted">
-            <span>{itemsText(t, order.items)}</span>
-            <span>· {formatDate(order.dueDate)}</span>
+          <p className="truncate text-base">{itemsText(t, order.items)}</p>
+          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 text-base text-muted">
+            <span className="inline-flex items-center gap-1">
+              <Icon name="calendar" size={15} />
+              {formatDate(order.dueDate)}
+            </span>
             <PriorityWord p={p} />
           </div>
           {stitchers && (
@@ -109,13 +123,15 @@ export function OrderRow({ order, onChanged }: { order: OrderListItem; onChanged
         <button
           onClick={advance}
           disabled={!next || busy}
-          className={`min-h-12 shrink-0 rounded-full px-3 text-base font-medium ${STATUS_CHIP[order.status]} ${
-            next ? "" : "cursor-default"
+          className={`inline-flex min-h-12 shrink-0 items-center gap-1.5 rounded-full px-3 text-base font-medium ${STATUS_CHIP[order.status]} ${
+            next ? "hover:brightness-95" : "cursor-default"
           }`}
         >
+          <span className={`h-2 w-2 rounded-full ${STATUS_DOT[order.status]}`} aria-hidden="true" />
           {t(`status.${order.status}`)}
           {next ? " ›" : ""}
         </button>
+        </div>
       </div>
     </li>
   );

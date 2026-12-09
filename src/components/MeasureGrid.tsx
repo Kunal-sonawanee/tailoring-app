@@ -4,7 +4,8 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeasureField, Measurements } from "../../shared/garments";
-import { formatMeasure, parseMeasure } from "../../shared/garments";
+import { formatMeasure, garmentByKey, measureKey, parseMeasure } from "../../shared/garments";
+import type { CustomerDetail } from "../../shared/schemas";
 
 export type MeasureText = Partial<Record<MeasureField, string>>;
 
@@ -108,16 +109,16 @@ export function MeasureGrid({
   const [active, setActive] = useState<MeasureField | null>(null);
   const inputs = useRef<Partial<Record<MeasureField, HTMLInputElement | null>>>({});
   return (
-    <div className="flex gap-3">
-      <div className="w-[34%] shrink-0">
-        <div className="sticky top-16">
+    <div className="flex gap-3 md:gap-6">
+      <div className="w-[34%] max-w-48 shrink-0 rounded-2xl bg-gray-50 p-2">
+        <div className="sticky top-20">
           <MeasureFigure fields={fields} active={active} onPick={(f) => inputs.current[f]?.focus()} />
           {active && <p className="mt-1 text-center text-base font-semibold text-brand">{t(`fields.${active}`)}</p>}
         </div>
       </div>
-      <div className="flex min-w-0 flex-1 flex-col gap-2">
+      <div className="flex min-w-0 flex-1 flex-col gap-2 md:grid md:grid-cols-2 md:content-start md:gap-x-6">
         {fields.map((f) => (
-          <label key={f} className="flex items-center gap-2">
+          <label key={f} className="flex items-center gap-2 border-b border-gray-100 pb-2">
             <span className={`min-w-0 flex-1 text-base leading-tight ${active === f ? "font-semibold text-brand" : "text-muted"}`}>
               {t(`fields.${f}`)}
             </span>
@@ -132,8 +133,8 @@ export function MeasureGrid({
               onFocus={() => setActive(f)}
               onBlur={() => setActive((a) => (a === f ? null : a))}
               onChange={(e) => onChange({ ...value, [f]: e.target.value })}
-              className={`h-12 w-20 shrink-0 rounded-lg border-2 bg-white px-2 text-center text-[22px] font-semibold outline-none focus:border-brand ${
-                bad.includes(f) ? "border-red-600" : "border-gray-300"
+              className={`h-12 w-20 shrink-0 rounded-xl border-2 bg-white px-2 text-center text-[22px] font-semibold outline-none focus:border-brand focus:ring-4 focus:ring-brand/10 ${
+                bad.includes(f) ? "border-red-600" : "border-gray-200"
               }`}
               aria-invalid={bad.includes(f)}
             />
@@ -148,4 +149,16 @@ export function MeasureGrid({
 export function sameMeasures(a: Measurements, b: Measurements): boolean {
   const ka = Object.keys(a) as MeasureField[];
   return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+}
+
+/**
+ * The customer's saved numbers for one garment type. The older single set (from before per-garment saving)
+ * fills any field the garment's own set doesn't have.
+ */
+export function savedMeasurements(c: CustomerDetail | null, garment: string, name?: string | null): Measurements {
+  if (!c) return {};
+  const fields = garmentByKey(garment)?.fields ?? [];
+  const own = c.garmentMeasurements?.[measureKey(garment, name)] ?? {};
+  const old = Object.fromEntries(fields.filter((f) => c.measurements[f] !== undefined).map((f) => [f, c.measurements[f]]));
+  return { ...old, ...own };
 }

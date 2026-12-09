@@ -38,13 +38,15 @@ describe("create order", () => {
     expect(again.items[0].measurements).toEqual({ length: 14, chest: 34 });
   });
 
-  it("saveToMaster merges the order's fields into the master set", async () => {
+  it("always saves the order's measurements to the customer, under the garment type", async () => {
     const { cookie } = await newShop();
     const { id } = await newCustomer(cookie);
     await api("PUT", `/customers/${id}/measurements`, { cookie, body: { measurements: { length: 14, ankle: 6 } } });
-    await newOrder(cookie, id, { measurements: { length: 15, chest: 35 }, saveToMaster: true });
+    await newOrder(cookie, id, { measurements: { length: 15, chest: 35 }, saveToMaster: false }); // the flag is ignored now
     const c = (await (await api("GET", `/customers/${id}`, { cookie })).json()) as CustomerDetail;
-    expect(c.measurements).toEqual({ length: 15, ankle: 6, chest: 35 });
+    expect(c.garmentMeasurements).toEqual({ blouse: { length: 15, chest: 35 } });
+    expect(c.measurements).toEqual({ length: 14, ankle: 6 }); // the older single set is left as it was
+    expect(c.measurementsUpdatedAt).toMatch(/^\d{4}-/);
   });
 
   it("checks design options against the garment; values can be the tailor's own text", async () => {
@@ -84,9 +86,14 @@ describe("create order", () => {
     ]);
     expect(o.items[0]).toMatchObject({ measurements: { length: 14, chest: 34 }, staffId: null, staffName: null });
     expect(o.items[0]).not.toHaveProperty("color"); // fabric colour was dropped: it's in the fabric photo
-    // Later garments win on the same field when saving back to the customer.
+    // Each garment type keeps its own numbers: the blouse's length doesn't overwrite the kurti's.
     const c = (await (await api("GET", `/customers/${id}`, { cookie })).json()) as CustomerDetail;
-    expect(c.measurements).toEqual({ length: 30, chest: 34, hip: 38 });
+    expect(c.garmentMeasurements).toEqual({
+      blouse: { length: 14, chest: 34 },
+      kurti: { length: 40, hip: 38 },
+      "custom:frock": { length: 30 },
+    });
+    expect(o.items.map((i) => i.letter)).toEqual(["A", "B", "C"]);
     expect(c.orders[0].items).toEqual([
       { garment: "blouse", name: null, quantity: 1, staffName: null },
       { garment: "kurti", name: null, quantity: 2, staffName: null },

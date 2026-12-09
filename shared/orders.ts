@@ -55,3 +55,46 @@ export type WaStage = (typeof WA_STAGES)[number];
 export function waStageFor(status: Status): WaStage | null {
   return status === "received" ? "received" : status === "ready" ? "ready" : null;
 }
+
+// ---- Item letters: each garment in an order gets a letter, shown as 1001A, 1001B… ----
+
+/** 0 → "A", 25 → "Z", 26 → "AA" … */
+export function letterAt(n: number): string {
+  let s = "";
+  for (let i = n; i >= 0; i = Math.floor(i / 26) - 1) s = String.fromCharCode(65 + (i % 26)) + s;
+  return s;
+}
+
+function letterIndex(letter: string): number {
+  let n = 0;
+  for (const ch of letter) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+/**
+ * Gives every item a letter. An item keeps the letter it already has (also when others are removed),
+ * so a tag written on the cloth stays right. New items get the letters after the highest one in use.
+ */
+export function assignLetters<T extends { letter?: string | null }>(items: T[]): (T & { letter: string })[] {
+  const valid = (l?: string | null) => !!l && /^[A-Z]{1,2}$/.test(l);
+  const used = new Set(items.filter((i) => valid(i.letter)).map((i) => i.letter as string));
+  let next = Math.max(-1, ...[...used].map(letterIndex)) + 1;
+  return items.map((i) => {
+    if (valid(i.letter) && used.has(i.letter as string)) {
+      used.delete(i.letter as string); // a repeated letter (shouldn't happen) gets a new one the second time
+      return { ...i, letter: i.letter as string };
+    }
+    return { ...i, letter: letterAt(next++) };
+  });
+}
+
+/** "1001B" */
+export function itemNo(orderNo: number, letter: string): string {
+  return `${orderNo}${letter}`;
+}
+
+/** "1001", "1001b", "#1001B" → { orderNo: 1001, letter: "B" }; anything else → null. */
+export function parseOrderRef(q: string): { orderNo: number; letter: string | null } | null {
+  const m = q.trim().match(/^#?(\d{3,7})([a-z]{1,2})?$/i);
+  return m ? { orderNo: Number(m[1]), letter: m[2]?.toUpperCase() ?? null } : null;
+}

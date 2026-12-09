@@ -61,7 +61,10 @@ export const customers = sqliteTable(
     name: text("name").notNull(),
     phone: text("phone").notNull(),
     notes: text("notes"),
-    measurements: text("measurements"), // JSON {field: number}
+    measurements: text("measurements"), // JSON {field: number}: the older single set, kept as a fallback
+    // JSON {"blouse": {field: number}, "kurti": {…}, "custom:frock": {…}}: saved measurements per garment type.
+    // Filled from every order and from the customer page.
+    garmentMeasurements: text("garment_measurements"),
     measurementsUpdatedAt: text("measurements_updated_at"),
     createdAt: text("created_at").notNull(),
   },

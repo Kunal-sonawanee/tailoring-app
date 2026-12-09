@@ -17,7 +17,7 @@ export function ShopLogo({ shop, size = 40 }: { shop: Pick<Me["shop"], "name" | 
   return (
     <span
       style={{ ...style, fontSize: size * 0.45 }}
-      className="flex shrink-0 items-center justify-center rounded-full bg-brand/10 font-bold text-brand"
+      className="flex shrink-0 items-center justify-center rounded-full bg-white font-bold text-brand ring-1 ring-gray-200"
       aria-hidden="true"
     >
       {shop.name.trim().charAt(0).toUpperCase()}

@@ -111,6 +111,19 @@ export function garmentByKey(key: string): Garment | undefined {
   return GARMENTS.find((g) => g.key === key);
 }
 
+/**
+ * Key for a customer's saved measurements of one garment type: "blouse", "kurti"…, and for a custom
+ * garment its name ("custom:frock"), so a frock's and a lehenga's numbers don't mix.
+ */
+export function measureKey(garment: string, name?: string | null): string {
+  return garment === "custom" ? `custom:${(name ?? "").trim().toLowerCase()}` : garment;
+}
+
+/** The garment template behind a saved-measurements key ("custom:frock" → the Custom template). */
+export function garmentOfKey(key: string): Garment | undefined {
+  return garmentByKey(key.startsWith("custom:") ? "custom" : key);
+}
+
 /** Longest custom text (garment name or design value). */
 export const MAX_CUSTOM_TEXT = 40;
 

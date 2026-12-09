@@ -1,6 +1,8 @@
 {
   "app": {
-    "name": "Kantex Tailor"
+    "name": "Kantex Tailor",
+    "tagline": "Your shop's register, on your phone",
+    "taglineSub": "Customers, measurements, orders and payments in one place."
   },
   "common": {
     "next": "Next",
@@ -94,7 +96,8 @@
     "orders": "Orders",
     "noOrders": "No orders yet",
     "upper": "Upper body",
-    "lower": "Lower body"
+    "lower": "Lower body",
+    "fromOld": "Filled from older measurements. Check and save."
   },
   "orders": {
     "title": "Orders",
@@ -106,7 +109,6 @@
     "garment": "Garment",
     "design": "Design",
     "measurements": "Measurements",
-    "saveToMaster": "Also update customer's measurements",
     "quantity": "Quantity",
     "photos": "Photos",
     "addPhoto": "Photo",
@@ -131,7 +133,7 @@
     "unitCm": "cm",
     "photoUploadFailed": "{{n}} photo(s) didn't upload. Add them again below.",
     "garmentN": "Garment {{n}}",
-    "addGarment": "+ Add another garment",
+    "addGarment": "+ Add more clothes",
     "removeGarment": "Remove",
     "confirmRemoveGarment": "Remove this garment from the order?",
     "customName": "Garment name",
@@ -145,7 +147,13 @@
     "view3d": "3D",
     "view3dLong": "See on 3D figure",
     "measureHint": "Tap a box: the figure shows where to measure",
-    "photosLater": "Photos already saved are on the order page"
+    "photosLater": "Photos already saved are on the order page",
+    "chooseClothes": "Choose clothes",
+    "chooseHint": "Tap a cloth to add it; tap again for 2, 3… Pick all the clothes at once.",
+    "addN": "Add {{n}} clothes",
+    "changeGarment": "Change cloth",
+    "measureAutoSave": "Saved to the customer's measurements automatically",
+    "measuredOf": "Measured {{n}}/{{total}}"
   },
   "status": {
     "received": "Received",
@@ -342,5 +350,23 @@
     "change": "Change logo",
     "remove": "Remove logo",
     "confirmRemove": "Remove the shop logo?"
+  },
+  "invoice": {
+    "open": "Invoice / Bill",
+    "title": "Bill",
+    "phone": "Phone",
+    "customer": "Customer",
+    "date": "Bill date",
+    "orderDate": "Order date",
+    "no": "No.",
+    "item": "Item",
+    "qty": "Qty",
+    "paid": "Paid in full",
+    "thanks": "Thank you! Please visit again.",
+    "print": "Print / PDF",
+    "whatsapp": "WhatsApp",
+    "printHint": "For a PDF: tap Print / PDF, then choose \"Save as PDF\" as the printer.",
+    "total": "Total",
+    "advance": "Advance"
   }
 }

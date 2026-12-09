@@ -34,7 +34,7 @@ export function Login({ onDone, onSignup }: { onDone: () => void; onSignup: () =
   }
 
   return (
-    <Screen title={t("app.name")}>
+    <Screen title={t("login.title")}>
       <form onSubmit={submit} className="flex flex-col gap-5" noValidate>
         <Field
           label={t("login.phone")}

@@ -16,6 +16,7 @@ import { EditCustomer, NewCustomer } from "./screens/CustomerForm";
 import { Orders } from "./screens/Orders";
 import { OrderPage } from "./screens/OrderPage";
 import { EditOrder, NewOrder } from "./screens/OrderForm";
+import { Invoice } from "./screens/Invoice";
 import { Settings } from "./screens/Settings";
 
 type Gate = "loading" | "login" | "signup" | "setup" | "in";
@@ -93,6 +94,7 @@ function Routes() {
   if (match("/orders", path)) return <Orders />;
   if (match("/orders/new", path)) return <NewOrder key={path} customerId={queryParam(path, "customer")} />;
   if ((m = match("/orders/:id/edit", path))) return <EditOrder key={m.id} id={m.id} />;
+  if ((m = match("/orders/:id/invoice", path))) return <Invoice key={m.id} id={m.id} />;
   if ((m = match("/orders/:id", path))) {
     return (
       <OrderPage

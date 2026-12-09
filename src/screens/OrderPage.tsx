@@ -6,7 +6,7 @@ import { useTranslation } from "react-i18next";
 import type { OrderDetail, OrderItemView, Photo } from "../../shared/schemas";
 import { MAX_PHOTOS } from "../../shared/schemas";
 import { garmentByKey, type MeasureField } from "../../shared/garments";
-import { nextStatus, prevStatus, priority, waStageFor, type Status } from "../../shared/orders";
+import { itemNo, nextStatus, prevStatus, priority, waStageFor, type Status } from "../../shared/orders";
 import { formatDate } from "../../shared/dates";
 import { formatMoney } from "../../shared/money";
 import { formatPhone } from "../../shared/phone";
@@ -15,7 +15,8 @@ import { compressPhoto, PhotoTooBig } from "../compress";
 import { Page, Pending } from "../components/Page";
 import { Card, FormError, OutlineButton, PrimaryButton } from "../components/ui";
 import { Icon } from "../components/icons";
-import { BAR, PriorityWord, STATUS_CHIP } from "../components/OrderRow";
+import { BAR, PriorityWord, STATUS_CHIP, STATUS_DOT } from "../components/OrderRow";
+import { Avatar } from "./Customers";
 import { DesignArt } from "../components/DesignArt";
 import { DrawPad } from "../components/DrawPad";
 import { AddPhotoButton, Thumbs } from "../components/Photos";
@@ -116,8 +117,10 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
         </div>
       }
     >
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start lg:gap-6 xl:grid-cols-[24rem_minmax(0,1fr)]">
+      <div className="flex flex-col gap-4 lg:sticky lg:top-20">
       {isNew && (
-        <p className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-lg text-green-900">
+        <p className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-lg text-green-900">
           <Icon name="check" />
           {t("orders.created", { no: o.orderNo })}
         </p>
@@ -125,19 +128,28 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
       {failedPhotos > 0 && <FormError text={t("orders.photoUploadFailed", { n: failedPhotos })} />}
 
       {/* Who, what, when */}
-      <section className="flex overflow-hidden rounded-2xl bg-white shadow-sm">
-        <span className={`w-2 shrink-0 ${BAR[p]}`} aria-hidden="true" />
-        <div className="flex flex-1 flex-col gap-1 p-4">
-          <button onClick={() => navigate(`/customers/${o.customer.id}`)} className="self-start text-left">
-            <span className="block text-xl font-semibold text-brand underline">{o.customer.name}</span>
-            <span className="text-base text-muted">{formatPhone(o.customer.phone)}</span>
+      <section className="flex overflow-hidden rounded-card border border-gray-200/70 bg-white shadow-card">
+        <span className={`w-1.5 shrink-0 ${BAR[p]}`} aria-hidden="true" />
+        <div className="flex flex-1 flex-col gap-3 p-4">
+          <button
+            onClick={() => navigate(`/customers/${o.customer.id}`)}
+            className="-m-1 flex items-center gap-3 rounded-xl p-1 text-left hover:bg-gray-50"
+          >
+            <Avatar name={o.customer.name} />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-xl font-semibold text-brand">{o.customer.name}</span>
+              <span className="text-base text-muted">{formatPhone(o.customer.phone)}</span>
+            </span>
+            <Icon name="forward" size={20} className="text-gray-400" />
           </button>
           <p className="text-xl">{itemsText(t, o.items)}</p>
           <p className="flex flex-wrap items-center gap-2 text-[22px] font-semibold">
+            <Icon name="calendar" className="text-muted" />
             {t("orders.due", { date: formatDate(o.dueDate) })}
             <PriorityWord p={p} />
           </p>
-          <span className={`self-start rounded-full px-3 py-1 text-lg font-medium ${STATUS_CHIP[o.status]}`}>
+          <span className={`inline-flex items-center gap-1.5 self-start rounded-full px-3 py-1 text-lg font-medium ${STATUS_CHIP[o.status]}`}>
+            <span className={`h-2 w-2 rounded-full ${STATUS_DOT[o.status]}`} aria-hidden="true" />
             {t(`status.${o.status}`)}
           </span>
         </div>
@@ -167,11 +179,29 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
         </OutlineButton>
       )}
 
-      {o.items.map((item, i) => (
+      {me.shop.usesPayments && o.totalAmount !== null && (
+        <>
+          <MoneyCard total={o.totalAmount} advance={o.advanceAmount} balance={balance} />
+          <OutlineButton onClick={() => navigate(`/orders/${id}/invoice`)} className="min-h-14">
+            <Icon name="receipt" />
+            {t("invoice.open")}
+          </OutlineButton>
+        </>
+      )}
+
+      {o.notes && (
+        <Card title={t("orders.notes")}>
+          <p className="whitespace-pre-wrap text-lg">{o.notes}</p>
+        </Card>
+      )}
+      </div>
+
+      <div className="flex flex-col gap-4">
+      {o.items.map((item) => (
         <ItemView
           key={item.id}
           item={item}
-          title={o.items.length > 1 ? `${i + 1}. ${garmentName(t, item)}` : garmentName(t, item)}
+          title={`${itemNo(o.orderNo, item.letter)} · ${garmentName(t, item)}`}
           unit={me.shop.unit === "cm" ? t("orders.unitCm") : t("orders.unitIn")}
           photos={o.photos.filter((p) => p.itemId === item.id)}
           onPhoto={(kind, f) => addPhoto(item.id, kind, f)}
@@ -180,37 +210,14 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
         />
       ))}
 
-      {me.shop.usesPayments && o.totalAmount !== null && (
-        <Card>
-          <dl className="grid grid-cols-3 gap-2 text-center">
-            <div>
-              <dt className="text-base text-muted">{t("orders.total")}</dt>
-              <dd className="text-[22px] font-semibold">{formatMoney(o.totalAmount)}</dd>
-            </div>
-            <div>
-              <dt className="text-base text-muted">{t("orders.advance")}</dt>
-              <dd className="text-[22px] font-semibold">{formatMoney(o.advanceAmount ?? 0)}</dd>
-            </div>
-            <div>
-              <dt className="text-base text-muted">{t("orders.balance")}</dt>
-              <dd className="text-[22px] font-bold">{formatMoney(balance ?? 0)}</dd>
-            </div>
-          </dl>
-        </Card>
-      )}
-
-      {o.notes && (
-        <Card title={t("orders.notes")}>
-          <p className="whitespace-pre-wrap text-lg">{o.notes}</p>
-        </Card>
-      )}
-
       {/* Photos not tied to one garment (from before orders had several garments). */}
       {o.photos.some((p) => !p.itemId) && (
         <Card title={t("orders.photos")}>
           <PhotoThumbs photos={o.photos.filter((p) => !p.itemId)} onDelete={deletePhoto} />
         </Card>
       )}
+      </div>
+      </div>
 
       {drawFor && (
         <DrawPad
@@ -261,14 +268,15 @@ function ItemView({
   const fabrics = photos.filter((p) => p.kind === "fabric");
 
   return (
-    <section className="flex flex-col gap-4 rounded-2xl border-l-4 border-brand bg-white p-4 shadow-sm">
-      <h2 className="text-xl font-semibold">
+    <section className="flex flex-col gap-4 rounded-card border border-gray-200/70 bg-white p-4 shadow-card md:p-5">
+      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+        <span className="h-6 w-1.5 rounded-full bg-brand" aria-hidden="true" />
         {title}
         {item.quantity > 1 ? ` ×${item.quantity}` : ""}
       </h2>
 
       {item.staffName && (
-        <p className="flex items-center gap-2 text-lg">
+        <p className="flex items-center gap-2 self-start rounded-full bg-gold-soft px-3 py-1 text-lg text-amber-950">
           <Icon name="users" size={20} />
           {t("staff.stitchedBy")}: <span className="font-semibold">{item.staffName}</span>
         </p>
@@ -277,11 +285,11 @@ function ItemView({
       {Object.keys(item.design).length > 0 && (
         <div>
           <h3 className="mb-2 text-lg font-semibold">{t("orders.design")}</h3>
-          <div className="grid grid-cols-3 gap-2">
+          <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
             {Object.entries(item.design).map(([k, v]) => {
               const art = g?.design.find((o) => o.key === k)?.art;
               return (
-                <div key={k} className="flex flex-col items-center rounded-xl border border-gray-200 p-1 text-center">
+                <div key={k} className="flex flex-col items-center rounded-xl border border-gray-200 bg-gray-50 p-1.5 text-center">
                   <span className="text-sm text-muted">{t(`design.${k}`)}</span>
                   {art && <DesignArt art={art} value={v} />}
                   <span className="text-base font-semibold leading-tight">{designValueText(t, item.garment, k, v)}</span>
@@ -365,5 +373,27 @@ function WhatsAppButton({ order: o, onSent }: { order: OrderDetail; onSent: () =
       </button>
       {sent && <p className="text-center text-base text-green-800">✓ {t("wa.sent", { date: formatDate(sent) })}</p>}
     </div>
+  );
+}
+
+function MoneyCard({ total, advance, balance }: { total: number; advance: number | null; balance: number | null }) {
+  const { t } = useTranslation();
+  return (
+    <section className="rounded-card border border-gray-200/70 bg-white p-4 shadow-card">
+      <dl className="grid grid-cols-3 gap-2 text-center">
+        <div>
+          <dt className="text-base text-muted">{t("orders.total")}</dt>
+          <dd className="text-[22px] font-semibold">{formatMoney(total)}</dd>
+        </div>
+        <div>
+          <dt className="text-base text-muted">{t("orders.advance")}</dt>
+          <dd className="text-[22px] font-semibold">{formatMoney(advance ?? 0)}</dd>
+        </div>
+        <div className={`rounded-xl ${balance ? "bg-gold-soft" : "bg-green-50"}`}>
+          <dt className="text-base text-muted">{t("orders.balance")}</dt>
+          <dd className="text-[22px] font-bold">{formatMoney(balance ?? 0)}</dd>
+        </div>
+      </dl>
+    </section>
   );
 }

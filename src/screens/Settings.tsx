@@ -28,7 +28,7 @@ export function Settings() {
   }
 
   return (
-    <Page title={t("settings.title")}>
+    <Page title={t("settings.title")} narrow>
       <Card title={me.shop.name}>
         <p className="text-lg text-muted">{me.user.name}</p>
         {me.shop.address && <p className="text-lg text-muted">{me.shop.address}</p>}

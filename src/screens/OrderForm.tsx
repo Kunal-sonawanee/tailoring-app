@@ -1,12 +1,14 @@
-// New order (or edit). One order can hold several garments (e.g. a blouse and a kurti); each garment has
-// its own design pictures, measurements, sketch, fabric photo and the staff member stitching it. Due date, money and notes are for the whole order.
-// Nothing is hidden behind "More": sections slide in as the tailor scrolls.
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+// New order (or edit). One order can hold several clothes (e.g. 2 blouses and a kurti), chosen together in one
+// pop-up. Each cloth gets a letter (1001A, 1001B…) and a card that opens one at a time: design, measurements,
+// sketch, fabric photo and who stitches it. Due date, money and notes are for the whole order.
+// Measurements typed here are saved to the customer automatically, per garment type (blouse, kurti…).
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { CustomerDetail, OrderCreate, OrderDetail, OrderItem, OrderItemInput, OrderPatch, Staff } from "../../shared/schemas";
 import { MAX_PHOTOS } from "../../shared/schemas";
-import { GARMENTS, garmentByKey, MAX_CUSTOM_TEXT, type MeasureField, type Measurements } from "../../shared/garments";
+import { garmentByKey, MAX_CUSTOM_TEXT, type MeasureField } from "../../shared/garments";
 import { addDays, formatDate, isValidDate, todayIST } from "../../shared/dates";
+import { assignLetters, itemNo } from "../../shared/orders";
 import { formatMoney } from "../../shared/money";
 import { formatPhone } from "../../shared/phone";
 import { api, errorText, uploadPhoto } from "../api";
@@ -14,25 +16,28 @@ import { compressPhoto, PhotoTooBig } from "../compress";
 import { Page, Pending } from "../components/Page";
 import { Card, ChipPicker, Field, FormError, OutlineButton, PrimaryButton, Stepper, Textarea } from "../components/ui";
 import { Icon } from "../components/icons";
-import { MeasureGrid, fromText, sameMeasures, toText, type MeasureText } from "../components/MeasureGrid";
+import { MeasureGrid, fromText, savedMeasurements, toText, type MeasureText } from "../components/MeasureGrid";
 import { DesignPicker } from "../components/DesignPicker";
 import { GarmentArt } from "../components/DesignArt";
 import { DrawPad } from "../components/DrawPad";
+import { GarmentSheet, type GarmentPick } from "../components/GarmentSheet";
 import { AddPhotoButton, Thumbs, type PendingPhoto } from "../components/Photos";
 import { Reveal } from "../components/Reveal";
 import { CustomerList, SearchBox } from "./Customers";
 import { CustomerFormBody } from "./CustomerForm";
-import { newId } from "../garmentText";
+import { garmentName, newId } from "../garmentText";
 import { useApi, clearApiCache } from "../useApi";
 import { navigate, goBack } from "../router";
 import { useMe } from "../me";
 
 const Figure3D = lazy(() => import("../three/Figure3D"));
 
-/** One garment while the form is open. Measurements stay as typed text until save. */
+/** One cloth while the form is open. Measurements stay as typed text until save. */
 type Draft = {
   id: string;
-  garment: string | null;
+  /** Letter already given by the server (editing); new clothes get theirs on save. */
+  letter: string | null;
+  garment: string;
   name: string;
   quantity: number;
   design: Record<string, string>;
@@ -42,13 +47,10 @@ type Draft = {
   bad: MeasureField[];
 };
 
-function emptyDraft(): Draft {
-  return { id: newId(), garment: null, name: "", quantity: 1, design: {}, staffId: null, text: {}, photos: [], bad: [] };
-}
-
 function draftFrom(i: OrderItem): Draft {
   return {
     id: i.id,
+    letter: i.letter,
     garment: i.garment,
     name: i.name ?? "",
     quantity: i.quantity,
@@ -60,11 +62,12 @@ function draftFrom(i: OrderItem): Draft {
   };
 }
 
-/** Fills empty boxes of this garment from the customer's saved measurements. */
-function prefill(text: MeasureText, garment: string | null, master: Measurements): MeasureText {
-  const fields = garment ? (garmentByKey(garment)?.fields ?? []) : [];
-  const next: MeasureText = { ...text };
-  for (const f of fields) if (!next[f]?.trim() && master[f] !== undefined) next[f] = String(master[f]);
+/** Fills empty boxes of this cloth from the customer's saved measurements. */
+function prefill(d: Draft, c: CustomerDetail | null): MeasureText {
+  const saved = savedMeasurements(c, d.garment, d.name);
+  const fields = garmentByKey(d.garment)?.fields ?? [];
+  const next: MeasureText = { ...d.text };
+  for (const f of fields) if (!next[f]?.trim() && saved[f] !== undefined) next[f] = String(saved[f]);
   return next;
 }
 
@@ -96,6 +99,8 @@ export function EditOrder({ id }: { id: string }) {
   );
 }
 
+type Sheet = { mode: "add" } | { mode: "change"; id: string } | null;
+
 function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initialCustomer: CustomerDetail | null }) {
   const { t } = useTranslation();
   const { me } = useMe();
@@ -103,8 +108,10 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
   const today = todayIST();
 
   const [customer, setCustomer] = useState<CustomerDetail | null>(initialCustomer);
-  const [items, setItems] = useState<Draft[]>(() => (order ? order.items.map(draftFrom) : [emptyDraft()]));
-  const [saveToMaster, setSaveToMaster] = useState(true);
+  const [items, setItems] = useState<Draft[]>(() => (order ? order.items.map(draftFrom) : []));
+  const [openId, setOpenId] = useState<string | null>(order?.items[0]?.id ?? null);
+  // A new order for a known customer starts with the clothes pop-up.
+  const [sheet, setSheet] = useState<Sheet>(!order && initialCustomer ? { mode: "add" } : null);
   const [due, setDue] = useState(order?.dueDate ?? "");
   const [total, setTotal] = useState(order?.totalAmount?.toString() ?? "");
   const [advance, setAdvance] = useState(order?.advanceAmount?.toString() ?? "");
@@ -115,8 +122,10 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
   const [view3d, setView3d] = useState<string | null>(null);
   const { data: staff } = useApi<Staff[]>("/staff");
 
-  const master: Measurements = customer?.measurements ?? {};
   const unit = me.shop.unit === "cm" ? t("orders.unitCm") : t("orders.unitIn");
+  // Letters as they will be after saving: kept ones stay, new clothes get the next free letters.
+  const letters = assignLetters(items.map((d) => ({ letter: d.letter }))).map((x) => x.letter);
+  const label = (i: number) => (order ? itemNo(order.orderNo, letters[i]) : letters[i]);
 
   // Free the photo previews when leaving the screen.
   useEffect(() => () => items.forEach((d) => d.photos.forEach((p) => URL.revokeObjectURL(p.url))), []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -125,8 +134,24 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
     setItems((all) => all.map((d) => (d.id === id ? fn(d) : d)));
   }
 
-  function pickGarment(id: string, key: string) {
-    update(id, (d) => (d.garment === key ? d : { ...d, garment: key, design: {}, text: prefill(d.text, key, master) }));
+  function open(id: string | null) {
+    setOpenId(id);
+    if (id) setTimeout(() => document.getElementById(`item-${id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  }
+
+  function addClothes(picks: GarmentPick[]) {
+    const added = picks.map(({ garment, count }) => {
+      const d: Draft = { id: newId(), letter: null, garment, name: "", quantity: count, design: {}, staffId: null, text: {}, photos: [], bad: [] };
+      return { ...d, text: prefill(d, customer) };
+    });
+    setItems((all) => [...all, ...added]);
+    setSheet(null);
+    if (added[0]) open(added[0].id);
+  }
+
+  function changeGarment(id: string, key: string) {
+    update(id, (d) => (d.garment === key ? d : { ...d, garment: key, name: "", design: {}, text: prefill({ ...d, garment: key, name: "", text: {} }, customer) }));
+    setSheet(null);
   }
 
   function setDesign(id: string, option: string, value: string | undefined) {
@@ -150,12 +175,6 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
     }
   }
 
-  function addGarment() {
-    const d = emptyDraft();
-    setItems((all) => [...all, d]);
-    setTimeout(() => document.getElementById(`item-${d.id}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
-  }
-
   function removeGarment(id: string) {
     if (!window.confirm(t("orders.confirmRemoveGarment"))) return;
     setItems((all) => all.filter((d) => d.id !== id));
@@ -165,24 +184,12 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
     try {
       const c = await api<CustomerDetail>("GET", `/customers/${id}`);
       setCustomer(c);
-      setItems((all) => all.map((d) => ({ ...d, text: prefill(d.text, d.garment, c.measurements) })));
+      setItems((all) => all.map((d) => ({ ...d, text: prefill(d, c) })));
+      if (!items.length) setSheet({ mode: "add" });
     } catch (e) {
       setErr(t(...errorText(e)));
     }
   }
-
-  // Offer "also update the customer's measurements" only when some garment's numbers differ from the saved set.
-  const changedFromMaster = useMemo(
-    () =>
-      items.some((d) => {
-        const g = d.garment ? garmentByKey(d.garment) : undefined;
-        if (!g) return false;
-        const { values } = fromText(d.text, g.fields);
-        const masterPart = Object.fromEntries(g.fields.filter((f) => master[f] !== undefined).map((f) => [f, master[f]]));
-        return Object.keys(values).length > 0 && !sameMeasures(values, masterPart);
-      }),
-    [items, master],
-  );
 
   const totalN = rupees(total);
   const advanceN = rupees(advance);
@@ -192,31 +199,36 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
   async function save() {
     setErr(null);
     if (!customer) return setErr(t("error.pick_customer"));
+    if (!items.length) {
+      setSheet({ mode: "add" });
+      return setErr(t("error.pick_garment"));
+    }
     const body: OrderItemInput[] = [];
-    let firstBad: string | null = null;
+    let firstBad: { id: string; msg: string } | null = null;
     const checked = items.map((d) => {
-      const g = d.garment ? garmentByKey(d.garment) : undefined;
-      const { values, bad } = fromText(d.text, g?.fields ?? []);
+      const g = garmentByKey(d.garment)!;
+      const { values, bad } = fromText(d.text, g.fields);
       if (!firstBad) {
-        if (!g) firstBad = t("error.pick_garment");
-        else if (g.key === "custom" && !d.name.trim()) firstBad = t("error.custom_name");
-        else if (bad.length) firstBad = t("error.measure");
+        if (g.key === "custom" && !d.name.trim()) firstBad = { id: d.id, msg: t("error.custom_name") };
+        else if (bad.length) firstBad = { id: d.id, msg: t("error.measure") };
       }
-      if (g) {
-        body.push({
-          id: d.id,
-          garment: g.key,
-          name: g.key === "custom" ? d.name.trim() : null,
-          quantity: d.quantity,
-          design: Object.fromEntries(Object.entries(d.design).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)),
-          staffId: d.staffId,
-          measurements: values,
-        });
-      }
+      body.push({
+        id: d.id,
+        garment: g.key,
+        name: g.key === "custom" ? d.name.trim() : null,
+        quantity: d.quantity,
+        design: Object.fromEntries(Object.entries(d.design).map(([k, v]) => [k, v.trim()]).filter(([, v]) => v)),
+        staffId: d.staffId,
+        measurements: values,
+      });
       return { ...d, bad };
     });
     setItems(checked);
-    if (firstBad) return setErr(firstBad);
+    if (firstBad) {
+      const { id, msg } = firstBad as { id: string; msg: string };
+      open(id); // show the cloth that needs fixing
+      return setErr(msg);
+    }
     if (!isValidDate(due)) return setErr(t("error.pick_date"));
     const payments = me.shop.usesPayments;
     if (payments && (Number.isNaN(totalN) || Number.isNaN(advanceN))) return setErr(t("error.measure"));
@@ -224,7 +236,6 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
 
     const common = {
       items: body,
-      saveToMaster: changedFromMaster && saveToMaster,
       notes: notes.trim() || null,
       dueDate: due,
       ...(payments ? { totalAmount: totalN, advanceAmount: advanceN } : {}),
@@ -240,7 +251,7 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
         const create: OrderCreate = { ...common, customerId: customer.id };
         orderId = (await api<OrderDetail>("POST", "/orders", create)).id;
       }
-      // Photos go up after the order is saved, each tied to its garment.
+      // Photos go up after the order is saved, each tied to its cloth.
       let failed = 0;
       for (const d of items) {
         for (const p of d.photos) {
@@ -263,130 +274,156 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
 
   const drawItem = items.find((d) => d.id === drawFor);
   const item3d = items.find((d) => d.id === view3d);
+  const changing = sheet?.mode === "change" ? items.find((d) => d.id === sheet.id) : undefined;
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Customer */}
-      <Card title={t("orders.customer")}>
-        {customer ? (
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0">
-              <p className="truncate text-xl font-semibold">{customer.name}</p>
-              <p className="text-base text-muted">{formatPhone(customer.phone)}</p>
+    <div className="flex flex-col gap-4 lg:grid lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start lg:gap-6 xl:grid-cols-[minmax(0,1fr)_24rem]">
+      <div className="flex flex-col gap-4">
+        {/* Customer */}
+        <Card title={t("orders.customer")}>
+          {customer ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="truncate text-xl font-semibold">{customer.name}</p>
+                <p className="text-base text-muted">{formatPhone(customer.phone)}</p>
+              </div>
+              {!editing && (
+                <OutlineButton onClick={() => setCustomer(null)}>
+                  <Icon name="edit" />
+                  {t("orders.change")}
+                </OutlineButton>
+              )}
             </div>
-            {!editing && (
-              <OutlineButton onClick={() => setCustomer(null)}>
-                <Icon name="edit" />
-                {t("orders.change")}
-              </OutlineButton>
-            )}
+          ) : (
+            <CustomerPicker onPick={pickCustomer} />
+          )}
+        </Card>
+
+        {/* Clothes: one card each, one open at a time */}
+        {items.length ? (
+          <div className="flex flex-col gap-3">
+            {items.map((d, i) => (
+              <ItemCard
+                key={d.id}
+                draft={d}
+                label={label(i)}
+                open={openId === d.id}
+                onToggle={() => open(openId === d.id ? null : d.id)}
+                canRemove={items.length > 1}
+                unit={unit}
+                staff={staff ?? []}
+                maxNewPhotos={MAX_PHOTOS - existingPhotos(d.id)}
+                showPhotosNote={editing && existingPhotos(d.id) > 0}
+                onChange={(fn) => update(d.id, fn)}
+                onNameDone={() => update(d.id, (x) => ({ ...x, text: prefill(x, customer) }))}
+                onChangeGarment={() => setSheet({ mode: "change", id: d.id })}
+                onDesign={(k, v) => setDesign(d.id, k, v)}
+                onPhoto={(kind, f) => addPhotoFile(d.id, kind, f)}
+                onDraw={() => setDrawFor(d.id)}
+                on3d={() => setView3d(d.id)}
+                onRemove={() => removeGarment(d.id)}
+              />
+            ))}
+            <OutlineButton
+              onClick={() => setSheet({ mode: "add" })}
+              className="min-h-14 border-dashed !border-brand/50 bg-brand-soft/40 text-brand hover:!bg-brand-soft"
+            >
+              {t("orders.addGarment")}
+            </OutlineButton>
           </div>
         ) : (
-          <CustomerPicker onPick={pickCustomer} />
+          <button
+            type="button"
+            onClick={() => setSheet({ mode: "add" })}
+            className="flex min-h-32 flex-col items-center justify-center gap-2 rounded-card border-2 border-dashed border-brand/50 bg-brand-soft/40 p-4 text-brand hover:bg-brand-soft"
+          >
+            <span className="flex h-12 w-12 items-center justify-center rounded-full bg-brand text-white shadow-lift">
+              <Icon name="plus" />
+            </span>
+            <span className="text-xl font-semibold">{t("orders.chooseClothes")}</span>
+            <span className="text-base text-muted">{t("orders.chooseHint")}</span>
+          </button>
         )}
-      </Card>
+      </div>
 
-      {/* Garments */}
-      {items.map((d, i) => (
-        <ItemCard
-          key={d.id}
-          draft={d}
-          index={i}
-          count={items.length}
-          unit={unit}
-          staff={staff ?? []}
-          maxNewPhotos={MAX_PHOTOS - existingPhotos(d.id)}
-          showPhotosNote={editing && existingPhotos(d.id) > 0}
-          onPickGarment={(k) => pickGarment(d.id, k)}
-          onChange={(fn) => update(d.id, fn)}
-          onDesign={(k, v) => setDesign(d.id, k, v)}
-          onPhoto={(kind, f) => addPhotoFile(d.id, kind, f)}
-          onDraw={() => setDrawFor(d.id)}
-          on3d={() => setView3d(d.id)}
-          onRemove={() => removeGarment(d.id)}
-        />
-      ))}
-      <OutlineButton onClick={addGarment} className="border-dashed border-brand text-brand">
-        {t("orders.addGarment")}
-      </OutlineButton>
-
-      {/* Due date */}
-      <Reveal>
-        <Card title={t("orders.dueDate")}>
-          <div className="flex flex-wrap gap-2">
-            {[3, 7, 10].map((n) => {
-              const d = addDays(today, n);
-              const on = due === d;
-              return (
-                <button
-                  key={n}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => setDue(d)}
-                  className={`min-h-12 rounded-full border-2 px-4 text-lg ${on ? "border-brand bg-brand text-white" : "border-gray-300 bg-white"}`}
-                >
-                  {on ? "✓ " : ""}
-                  {t("orders.plusDays", { n })}
-                </button>
-              );
-            })}
-          </div>
-          <label className="mt-3 flex h-14 items-center gap-2 rounded-xl border-2 border-gray-300 bg-white px-3">
-            <Icon name="calendar" className="text-muted" />
-            <input
-              type="date"
-              value={due}
-              onChange={(e) => setDue(e.target.value)}
-              aria-label={t("orders.dueDate")}
-              className="h-full flex-1 bg-transparent text-xl outline-none"
-            />
-          </label>
-          {due && <p className="mt-2 text-xl font-semibold">{formatDate(due)}</p>}
-        </Card>
-      </Reveal>
-
-      {/* Money (only when the shop uses payments), for the whole order */}
-      {me.shop.usesPayments && (
+      {/* Laptops: due date, money and Save stay in view on the right while the clothes scroll. */}
+      <aside className="flex flex-col gap-4 lg:sticky lg:top-20">
         <Reveal>
-          <Card>
-            <div className="grid grid-cols-2 gap-3">
-              <Field label={t("orders.total")} inputMode="numeric" value={total} onChange={(e) => setTotal(e.target.value)} />
-              <Field label={t("orders.advance")} inputMode="numeric" value={advance} onChange={(e) => setAdvance(e.target.value)} />
+          <Card title={t("orders.dueDate")}>
+            <div className="flex flex-wrap gap-2">
+              {[3, 7, 10].map((n) => {
+                const d = addDays(today, n);
+                const on = due === d;
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    aria-pressed={on}
+                    onClick={() => setDue(d)}
+                    className={`min-h-12 rounded-full border px-4 text-lg transition-colors ${
+                      on ? "border-brand bg-brand font-medium text-white shadow-lift" : "border-gray-200 bg-white hover:bg-brand-soft"
+                    }`}
+                  >
+                    {on ? "✓ " : ""}
+                    {t("orders.plusDays", { n })}
+                  </button>
+                );
+              })}
             </div>
-            {balance !== null && (
-              <p className={`mt-3 text-[22px] font-semibold ${balance < 0 ? "text-red-700" : ""}`}>
-                {t("orders.balance")}: {formatMoney(balance)}
-              </p>
-            )}
+            <label className="mt-3 flex h-14 items-center gap-2 rounded-xl border-2 border-gray-200 bg-white px-3 focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
+              <Icon name="calendar" className="text-muted" />
+              <input
+                type="date"
+                value={due}
+                onChange={(e) => setDue(e.target.value)}
+                aria-label={t("orders.dueDate")}
+                className="h-full flex-1 bg-transparent text-xl outline-none"
+              />
+            </label>
+            {due && <p className="mt-2 text-xl font-semibold">{formatDate(due)}</p>}
           </Card>
         </Reveal>
+
+        {/* Money (only when the shop uses payments), for the whole order */}
+        {me.shop.usesPayments && (
+          <Reveal>
+            <Card>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label={t("orders.total")} inputMode="numeric" value={total} onChange={(e) => setTotal(e.target.value)} />
+                <Field label={t("orders.advance")} inputMode="numeric" value={advance} onChange={(e) => setAdvance(e.target.value)} />
+              </div>
+              {balance !== null && (
+                <p className={`mt-3 text-[22px] font-semibold ${balance < 0 ? "text-red-700" : ""}`}>
+                  {t("orders.balance")}: {formatMoney(balance)}
+                </p>
+              )}
+            </Card>
+          </Reveal>
+        )}
+
+        <Reveal>
+          <Card>
+            <Textarea label={t("orders.notes")} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
+          </Card>
+        </Reveal>
+
+        <FormError text={err} />
+        <PrimaryButton busy={busy} onClick={save}>
+          <span className="inline-flex items-center gap-2">
+            <Icon name="check" />
+            {editing ? t("common.save") : t("orders.save")}
+          </span>
+        </PrimaryButton>
+      </aside>
+
+      {sheet && (
+        <GarmentSheet
+          mode={sheet.mode}
+          current={changing?.garment}
+          onClose={() => setSheet(null)}
+          onDone={(picks) => (sheet.mode === "add" ? addClothes(picks) : picks[0] && changeGarment(sheet.id, picks[0].garment))}
+        />
       )}
-
-      <Reveal>
-        <Card>
-          <Textarea label={t("orders.notes")} value={notes} onChange={(e) => setNotes(e.target.value)} maxLength={500} />
-        </Card>
-      </Reveal>
-
-      {customer && changedFromMaster && (
-        <label className="flex min-h-12 items-center gap-3 rounded-2xl bg-white px-4 py-2 text-lg shadow-sm">
-          <input
-            type="checkbox"
-            checked={saveToMaster}
-            onChange={(e) => setSaveToMaster(e.target.checked)}
-            className="h-6 w-6 accent-brand"
-          />
-          {t("orders.saveToMaster")}
-        </label>
-      )}
-
-      <FormError text={err} />
-      <PrimaryButton busy={busy} onClick={save}>
-        <span className="inline-flex items-center gap-2">
-          <Icon name="check" />
-          {editing ? t("common.save") : t("orders.save")}
-        </span>
-      </PrimaryButton>
 
       {drawItem && (
         <DrawPad
@@ -406,7 +443,7 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
           <Figure3D
             garment={item3d.garment}
             design={item3d.design}
-            onGarment={(k) => pickGarment(item3d.id, k)}
+            onGarment={(k) => changeGarment(item3d.id, k)}
             onDesign={(k, v) => setDesign(item3d.id, k, v)}
             onSnapshot={(jpeg) => addPending(item3d.id, "sketch", jpeg)}
             onClose={() => setView3d(null)}
@@ -419,14 +456,17 @@ function OrderFormBody({ order, initialCustomer }: { order?: OrderDetail; initia
 
 function ItemCard({
   draft: d,
-  index,
-  count,
+  label,
+  open,
+  onToggle,
+  canRemove,
   unit,
   staff,
   maxNewPhotos,
   showPhotosNote,
-  onPickGarment,
   onChange,
+  onNameDone,
+  onChangeGarment,
   onDesign,
   onPhoto,
   onDraw,
@@ -434,14 +474,18 @@ function ItemCard({
   onRemove,
 }: {
   draft: Draft;
-  index: number;
-  count: number;
+  /** "1001A" when editing, "A" on a new order (the number comes on save). */
+  label: string;
+  open: boolean;
+  onToggle: () => void;
+  canRemove: boolean;
   unit: string;
   staff: Staff[];
   maxNewPhotos: number;
   showPhotosNote: boolean;
-  onPickGarment: (key: string) => void;
   onChange: (fn: (d: Draft) => Draft) => void;
+  onNameDone: () => void;
+  onChangeGarment: () => void;
   onDesign: (option: string, value: string | undefined) => void;
   onPhoto: (kind: PendingPhoto["kind"], f: File) => Promise<void>;
   onDraw: () => void;
@@ -449,8 +493,10 @@ function ItemCard({
   onRemove: () => void;
 }) {
   const { t } = useTranslation();
-  const g = d.garment ? garmentByKey(d.garment) : undefined;
+  const g = garmentByKey(d.garment)!;
   const canAddPhoto = d.photos.length < maxNewPhotos;
+  const filled = g.fields.filter((f) => d.text[f]?.trim()).length;
+  const stitcher = staff.find((s) => s.id === d.staffId)?.name;
   const thumbs = (kind: PendingPhoto["kind"]) =>
     d.photos.filter((p) => p.kind === kind).map((p) => ({ key: p.url, src: p.url, alt: t(`photo.${kind}`) }));
   const removePhoto = (url: string) => {
@@ -459,55 +505,51 @@ function ItemCard({
   };
 
   return (
-    <section id={`item-${d.id}`} className="scroll-mt-16 rounded-2xl border-l-4 border-brand bg-white p-4 shadow-sm">
-      <div className="mb-3 flex items-center justify-between gap-2">
-        <h2 className="text-xl font-semibold">{count > 1 ? t("orders.garmentN", { n: index + 1 }) : t("orders.garment")}</h2>
-        {count > 1 && (
-          <button type="button" onClick={onRemove} className="flex h-12 items-center gap-1 px-2 text-lg text-red-700">
-            <Icon name="trash" size={18} />
-            {t("orders.removeGarment")}
-          </button>
-        )}
-      </div>
-
-      {/* Garment, by picture */}
-      <div className="grid grid-cols-3 gap-2">
-        {GARMENTS.map((x) => {
-          const on = d.garment === x.key;
-          return (
-            <button
-              key={x.key}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onPickGarment(x.key)}
-              className={`flex min-h-24 flex-col items-center justify-center gap-0.5 rounded-xl border-2 p-1 ${
-                on ? "border-brand bg-brand/10" : "border-gray-200 bg-white"
-              }`}
-            >
-              <GarmentArt garment={x.key} />
-              <span className="text-base leading-tight">
-                {on ? "✓ " : ""}
-                {t(`garments.${x.key}`)}
+    <section
+      id={`item-${d.id}`}
+      className={`scroll-mt-20 overflow-hidden rounded-card border bg-white shadow-card transition-colors ${
+        open ? "border-brand/40" : "border-gray-200/70"
+      } ${d.bad.length ? "!border-red-400" : ""}`}
+    >
+      {/* Header: always visible. Tap to open or close this cloth. */}
+      <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 p-3 text-left hover:bg-gray-50 md:px-4">
+        <span className="flex h-12 min-w-12 shrink-0 items-center justify-center rounded-xl bg-brand px-2 text-lg font-bold text-white">{label}</span>
+        <span className="hidden shrink-0 sm:block">
+          <GarmentArt garment={d.garment} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-xl font-semibold">
+            {garmentName(t, d)}
+            {d.quantity > 1 ? ` ×${d.quantity}` : ""}
+          </span>
+          <span className="flex flex-wrap gap-x-3 text-base text-muted">
+            <span className={filled === g.fields.length ? "text-green-700" : ""}>
+              {t("orders.measuredOf", { n: filled, total: g.fields.length })}
+            </span>
+            {stitcher && (
+              <span className="inline-flex items-center gap-1">
+                <Icon name="users" size={15} />
+                {stitcher}
               </span>
-            </button>
-          );
-        })}
-      </div>
+            )}
+          </span>
+        </span>
+        <Icon name="forward" className={`text-gray-400 transition-transform ${open ? "rotate-90" : ""}`} />
+      </button>
 
-      {g?.key === "custom" && (
-        <div className="mt-3">
-          <Field
-            label={t("orders.customName")}
-            placeholder={t("orders.customNamePlaceholder")}
-            maxLength={MAX_CUSTOM_TEXT}
-            value={d.name}
-            onChange={(e) => onChange((x) => ({ ...x, name: e.target.value }))}
-          />
-        </div>
-      )}
+      {open && (
+        <div className="flex flex-col gap-5 border-t border-gray-100 p-4 md:p-5">
+          {g.key === "custom" && (
+            <Field
+              label={t("orders.customName")}
+              placeholder={t("orders.customNamePlaceholder")}
+              maxLength={MAX_CUSTOM_TEXT}
+              value={d.name}
+              onChange={(e) => onChange((x) => ({ ...x, name: e.target.value }))}
+              onBlur={onNameDone}
+            />
+          )}
 
-      {g && (
-        <div className="mt-4 flex flex-col gap-5">
           <button
             type="button"
             onClick={on3d}
@@ -518,85 +560,86 @@ function ItemCard({
           </button>
 
           {g.design.length > 0 && (
-            <Reveal>
-              <div className="flex flex-col gap-4">
-                <h3 className="text-lg font-semibold">{t("orders.design")}</h3>
-                {g.design.map((o) => (
-                  <DesignPicker
-                    key={`${g.key}-${o.key}`}
-                    option={o}
-                    value={d.design[o.key]}
-                    onChange={(v) => onDesign(o.key, v)}
-                    onDraw={onDraw}
-                  />
-                ))}
-              </div>
-            </Reveal>
+            <div className="flex flex-col gap-4">
+              <h3 className="text-lg font-semibold">{t("orders.design")}</h3>
+              {g.design.map((o) => (
+                <DesignPicker key={`${g.key}-${o.key}`} option={o} value={d.design[o.key]} onChange={(v) => onDesign(o.key, v)} onDraw={onDraw} />
+              ))}
+            </div>
           )}
 
-          <Reveal>
-            <div>
-              <h3 className="text-lg font-semibold">
-                {t("orders.measurements")} ({unit})
-              </h3>
-              <p className="mb-2 text-base text-muted">{t("orders.measureHint")}</p>
-              <MeasureGrid fields={g.fields} value={d.text} onChange={(text) => onChange((x) => ({ ...x, text }))} bad={d.bad} />
-            </div>
-          </Reveal>
+          <div>
+            <h3 className="text-lg font-semibold">
+              {t("orders.measurements")} ({unit})
+            </h3>
+            <p className="mb-2 text-base text-muted">{t("orders.measureHint")}</p>
+            <MeasureGrid fields={g.fields} value={d.text} onChange={(text) => onChange((x) => ({ ...x, text }))} bad={d.bad} />
+            <p className="mt-2 flex items-center gap-2 rounded-xl bg-green-50 px-3 py-2 text-base text-green-900">
+              <Icon name="check" size={18} />
+              {t("orders.measureAutoSave")}
+            </p>
+          </div>
 
           {/* Sketch: draw it, or a photo of a paper sketch / sample */}
-          <Reveal>
-            <div className="flex flex-col gap-2">
-              <h3 className="text-lg font-semibold">{t("orders.sketch")}</h3>
-              <p className="text-base text-muted">{t("orders.sketchHint")}</p>
-              <Thumbs items={thumbs("sketch")} onRemove={removePhoto} />
-              {canAddPhoto && (
-                <div className="flex gap-2">
-                  <button
-                    type="button"
-                    onClick={onDraw}
-                    className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-brand bg-white text-lg font-medium text-brand"
-                  >
-                    <Icon name="pen" />
-                    {t("orders.draw")}
-                  </button>
-                  <AddPhotoButton label={t("orders.addPhoto")} onFile={(f) => onPhoto("sketch", f)} />
-                </div>
-              )}
-            </div>
-          </Reveal>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-lg font-semibold">{t("orders.sketch")}</h3>
+            <p className="text-base text-muted">{t("orders.sketchHint")}</p>
+            <Thumbs items={thumbs("sketch")} onRemove={removePhoto} />
+            {canAddPhoto && (
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={onDraw}
+                  className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-brand bg-white text-lg font-medium text-brand"
+                >
+                  <Icon name="pen" />
+                  {t("orders.draw")}
+                </button>
+                <AddPhotoButton label={t("orders.addPhoto")} onFile={(f) => onPhoto("sketch", f)} />
+              </div>
+            )}
+          </div>
 
           {/* Fabric: a photo (the colour is in the photo) */}
-          <Reveal>
-            <div className="flex flex-col gap-2">
-              <h3 className="text-lg font-semibold">{t("orders.fabric")}</h3>
-              <Thumbs items={thumbs("fabric")} onRemove={removePhoto} />
-              {canAddPhoto && <AddPhotoButton label={t("orders.addPhoto")} onFile={(f) => onPhoto("fabric", f)} />}
-            </div>
-          </Reveal>
+          <div className="flex flex-col gap-2">
+            <h3 className="text-lg font-semibold">{t("orders.fabric")}</h3>
+            <Thumbs items={thumbs("fabric")} onRemove={removePhoto} />
+            {canAddPhoto && <AddPhotoButton label={t("orders.addPhoto")} onFile={(f) => onPhoto("fabric", f)} />}
+          </div>
 
-          {/* Who stitches this garment. Someone who has left still shows if already tagged. */}
-          <Reveal>
-            <div className="flex flex-col gap-2">
-              <h3 className="flex items-center gap-2 text-lg font-semibold">
-                <Icon name="users" size={20} />
-                {t("staff.stitchedBy")}
-              </h3>
-              {staff.length ? (
-                <ChipPicker
-                  options={staff.filter((s) => s.active || s.id === d.staffId).map((s) => ({ value: s.id, label: s.name }))}
-                  value={d.staffId ?? undefined}
-                  onChange={(v) => onChange((x) => ({ ...x, staffId: v ?? null }))}
-                />
-              ) : (
-                <p className="text-base text-muted">{t("staff.noneYet")}</p>
-              )}
-            </div>
-          </Reveal>
+          {/* Who stitches this cloth. Someone who has left still shows if already tagged. */}
+          <div className="flex flex-col gap-2">
+            <h3 className="flex items-center gap-2 text-lg font-semibold">
+              <Icon name="users" size={20} />
+              {t("staff.stitchedBy")}
+            </h3>
+            {staff.length ? (
+              <ChipPicker
+                options={staff.filter((s) => s.active || s.id === d.staffId).map((s) => ({ value: s.id, label: s.name }))}
+                value={d.staffId ?? undefined}
+                onChange={(v) => onChange((x) => ({ ...x, staffId: v ?? null }))}
+              />
+            ) : (
+              <p className="text-base text-muted">{t("staff.noneYet")}</p>
+            )}
+          </div>
 
           {showPhotosNote && <p className="text-base text-muted">{t("orders.photosLater")}</p>}
 
           <Stepper label={t("orders.quantity")} value={d.quantity} onChange={(quantity) => onChange((x) => ({ ...x, quantity }))} />
+
+          <div className="flex flex-wrap gap-2 border-t border-gray-100 pt-3">
+            <OutlineButton onClick={onChangeGarment} className="flex-1">
+              <Icon name="edit" size={18} />
+              {t("orders.changeGarment")}
+            </OutlineButton>
+            {canRemove && (
+              <OutlineButton onClick={onRemove} className="flex-1 text-red-700">
+                <Icon name="trash" size={18} />
+                {t("orders.removeGarment")}
+              </OutlineButton>
+            )}
+          </div>
         </div>
       )}
     </section>

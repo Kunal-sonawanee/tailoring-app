@@ -13,6 +13,7 @@ function toMeShop(shop: ShopRow): Me["shop"] {
     id: shop.id,
     name: shop.name,
     ownerName: shop.ownerName,
+    phone: shop.phone,
     address: shop.address,
     // The key's file name is new on every upload, so the URL changes and phones fetch the new logo.
     logoUrl: shop.logoKey ? `/api/shop/logo?v=${shop.logoKey.split("/").pop()!.replace(".jpg", "")}` : null,

@@ -89,7 +89,7 @@ export function CustomerFormBody({
 export function NewCustomer({ onboarding = false }: { onboarding?: boolean }) {
   const { t } = useTranslation();
   return (
-    <Page title={onboarding ? t("setup.firstCustomer") : t("customers.new")} back={!onboarding} nav={!onboarding}>
+    <Page title={onboarding ? t("setup.firstCustomer") : t("customers.new")} back={!onboarding} nav={!onboarding} narrow>
       <CustomerFormBody onSaved={(c) => navigate(`/customers/${c.id}`, { replace: true })} />
       {onboarding && <LinkButton onClick={() => navigate("/", { replace: true })}>{t("common.later")}</LinkButton>}
     </Page>
@@ -100,7 +100,7 @@ export function EditCustomer({ id }: { id: string }) {
   const { t } = useTranslation();
   const { data, error, reload } = useApi<CustomerDetail>(`/customers/${id}`);
   return (
-    <Page title={t("customers.edit")} back nav={false}>
+    <Page title={t("customers.edit")} back nav={false} narrow>
       {data ? (
         <CustomerFormBody initial={data} id={id} onSaved={() => history.back()} />
       ) : (

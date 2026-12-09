@@ -3,7 +3,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { OrderListItem, Staff } from "../../shared/schemas";
 import { STATUSES } from "../../shared/orders";
-import { Page, Pending } from "../components/Page";
+import { Empty, Page, Pending } from "../components/Page";
 import { ChipPicker } from "../components/ui";
 import { OrderRow } from "../components/OrderRow";
 import { SearchBox, useDebounced } from "./Customers";
@@ -25,8 +25,10 @@ export function Orders() {
 
   return (
     <Page title={t("orders.title")}>
-      <SearchBox value={q} onChange={setQ} placeholder={`${t("customers.search")} / #`} />
-      <div className="-mx-4 overflow-x-auto px-4">
+      <div className="md:max-w-xl">
+        <SearchBox value={q} onChange={setQ} placeholder={`${t("customers.search")} / #`} />
+      </div>
+      <div className="no-scrollbar -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
         <div className="flex w-max gap-2">
           <ChipPicker
             options={[{ value: "", label: t("orders.all") }, ...STATUSES.map((s) => ({ value: s, label: t(`status.${s}`) }))]}
@@ -37,7 +39,7 @@ export function Orders() {
         </div>
       </div>
       {active.length > 0 && (
-        <div className="-mx-4 overflow-x-auto px-4">
+        <div className="no-scrollbar -mx-4 overflow-x-auto px-4 md:mx-0 md:px-0">
           <div className="flex w-max gap-2">
             <ChipPicker
               options={[{ value: "", label: t("staff.everyone") }, ...active.map((s) => ({ value: s.id, label: s.name }))]}
@@ -51,13 +53,13 @@ export function Orders() {
       {!data ? (
         <Pending error={error} onRetry={reload} />
       ) : data.length ? (
-        <ul className="flex flex-col gap-2">
+        <ul className="grid gap-3 lg:grid-cols-2">
           {data.map((o) => (
             <OrderRow key={o.id} order={o} onChanged={reload} />
           ))}
         </ul>
       ) : (
-        <p className="py-6 text-center text-lg text-muted">{t("orders.empty")}</p>
+        <Empty text={t("orders.empty")} />
       )}
     </Page>
   );

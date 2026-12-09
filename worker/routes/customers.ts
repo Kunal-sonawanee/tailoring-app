@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { and, asc, eq, or, sql, type AnyColumn, type SQL } from "drizzle-orm";
-import { customers } from "../db/schema";
+import { parseOrderRef } from "../../shared/orders";
+import { customers, orders } from "../db/schema";
 import {
   customerCreateSchema,
   customerPatchSchema,
@@ -9,7 +10,7 @@ import {
   type CustomerListItem,
 } from "../../shared/schemas";
 import { toLatinDigits } from "../../shared/phone";
-import type { Measurements } from "../../shared/garments";
+import { garmentOfKey, type Measurements } from "../../shared/garments";
 import { readJson } from "../validate";
 import { isUniqueError } from "../db/errors";
 import { listOrders } from "./orders";
@@ -23,6 +24,15 @@ export function containsPattern(s: string): string {
 }
 export const likeEsc = (col: AnyColumn, pattern: string) => sql`${col} LIKE ${pattern} ESCAPE '\\'`;
 
+function parseGarmentMeasurements(json: string | null): Record<string, Measurements> {
+  if (!json) return {};
+  try {
+    return JSON.parse(json) as Record<string, Measurements>;
+  } catch {
+    return {};
+  }
+}
+
 export function parseMeasurements(json: string | null): Measurements {
   if (!json) return {};
   try {
@@ -32,14 +42,30 @@ export function parseMeasurements(json: string | null): Measurements {
   }
 }
 
-// Search by name or phone. Empty q lists everyone (A–Z).
+/** Digits typed in a search, without a +91 / 0 prefix: "+91 98220 11111" → "9822011111". */
+export function searchDigits(q: string): string {
+  const d = toLatinDigits(q).replace(/\D/g, "");
+  if (d.length === 12 && d.startsWith("91")) return d.slice(2);
+  if (d.length === 11 && d.startsWith("0")) return d.slice(1);
+  return d;
+}
+
+// Search by name, mobile (any 3+ digits of it, with or without +91) or order number ("1001", "1001B").
+// Empty q lists everyone (A–Z).
 customerRoutes.get("/", async (c) => {
   const shopId = c.var.auth.shopId;
   const q = (c.req.query("q") ?? "").trim().slice(0, 50);
-  const digits = toLatinDigits(q).replace(/\D/g, "");
+  const digits = searchDigits(q);
   const match: SQL[] = [];
   if (q) match.push(likeEsc(customers.name, containsPattern(q)));
   if (digits.length >= 3) match.push(likeEsc(customers.phone, containsPattern(digits)));
+  const ref = parseOrderRef(toLatinDigits(q));
+  if (ref) {
+    match.push(
+      sql`EXISTS (SELECT 1 FROM ${orders} WHERE ${orders.customerId} = ${customers.id}
+            AND ${orders.shopId} = ${shopId} AND ${orders.orderNo} = ${ref.orderNo})`,
+    );
+  }
   const rows = await c.var.db
     .select({ id: customers.id, name: customers.name, phone: customers.phone })
     .from(customers)
@@ -83,6 +109,7 @@ customerRoutes.get("/:id", async (c) => {
     phone: row.phone,
     notes: row.notes,
     measurements: parseMeasurements(row.measurements),
+    garmentMeasurements: parseGarmentMeasurements(row.garmentMeasurements),
     measurementsUpdatedAt: row.measurementsUpdatedAt,
     orders: await listOrders(c.var.db, shopId, { customerId: row.id }),
   });
@@ -106,16 +133,33 @@ customerRoutes.patch("/:id", async (c) => {
   }
 });
 
-// Replaces the whole master measurement set.
+// Saves one garment's measurements (replaces that garment's set; other garments stay).
+// Without `garment`: replaces the older single set (old app versions).
 customerRoutes.put("/:id/measurements", async (c) => {
   const input = await readJson(c, putMeasurementsSchema);
   if (!input.ok) return input.res;
+  const { garment, measurements } = input.data;
+  const shopId = c.var.auth.shopId;
+  const id = c.req.param("id");
   const now = new Date().toISOString();
-  const [row] = await c.var.db
-    .update(customers)
-    .set({ measurements: JSON.stringify(input.data.measurements), measurementsUpdatedAt: now })
-    .where(and(eq(customers.id, c.req.param("id")), eq(customers.shopId, c.var.auth.shopId)))
-    .returning({ id: customers.id });
-  if (!row) return c.json({ error: "not_found" }, 404);
-  return c.json({ measurements: input.data.measurements, measurementsUpdatedAt: now });
+  if (!garment) {
+    const [row] = await c.var.db
+      .update(customers)
+      .set({ measurements: JSON.stringify(measurements), measurementsUpdatedAt: now })
+      .where(and(eq(customers.id, id), eq(customers.shopId, shopId)))
+      .returning({ id: customers.id });
+    if (!row) return c.json({ error: "not_found" }, 404);
+    return c.json({ measurements, measurementsUpdatedAt: now });
+  }
+  if (!garmentOfKey(garment)) return c.json({ error: "invalid_input", fields: ["garment"] }, 400);
+  // json_set with the key as a JSON path segment: replace this garment's whole set in one statement.
+  const res = await c.env.DB.prepare(
+    `UPDATE customers SET garment_measurements = json_set(coalesce(garment_measurements, '{}'), ?, json(?)),
+       measurements_updated_at = ?
+     WHERE id = ? AND shop_id = ?`,
+  )
+    .bind(`$."${garment.replace(/"/g, "")}"`, JSON.stringify(measurements), now, id, shopId)
+    .run();
+  if (!res.meta.changes) return c.json({ error: "not_found" }, 404);
+  return c.json({ garment, measurements, measurementsUpdatedAt: now });
 });

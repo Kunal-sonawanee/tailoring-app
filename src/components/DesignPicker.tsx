@@ -35,14 +35,14 @@ export function DesignPicker({
   }
 
   const tile = (on: boolean) =>
-    `flex min-h-24 flex-col items-center justify-start gap-0.5 rounded-xl border-2 p-1 text-ink ${
-      on ? "border-brand bg-brand/10" : "border-gray-200 bg-white"
+    `flex min-h-24 flex-col items-center justify-start gap-0.5 rounded-xl border-2 p-1 text-ink transition-colors ${
+      on ? "border-brand bg-brand-soft" : "border-gray-200 bg-white hover:border-brand/40"
     }`;
 
   return (
     <fieldset>
       <legend className="mb-1 text-lg font-medium">{t(`design.${option.key}`)}</legend>
-      <div className="grid grid-cols-4 gap-2">
+      <div className="grid grid-cols-4 gap-2 sm:grid-cols-6 lg:grid-cols-5 xl:grid-cols-6">
         {option.values.map((v) => {
           const on = value === v;
           return (
@@ -84,7 +84,7 @@ export function DesignPicker({
             maxLength={MAX_CUSTOM_TEXT}
             placeholder={t("orders.ownDesignPlaceholder")}
             onChange={(e) => onChange(e.target.value.trim() ? e.target.value : undefined)}
-            className="h-12 min-w-0 flex-1 rounded-xl border-2 border-gray-300 bg-white px-3 text-lg outline-none focus:border-brand"
+            className="h-12 min-w-0 flex-1 rounded-xl border-2 border-gray-200 bg-white px-3 text-lg outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
           />
           {onDraw && (
             <button

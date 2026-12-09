@@ -14,8 +14,8 @@ import {
   type OrderItemView,
   type OrderListItem,
 } from "../../shared/schemas";
-import { garmentByKey, type Measurements } from "../../shared/garments";
-import { canMove, STATUSES, type Status } from "../../shared/orders";
+import { garmentByKey, measureKey, type Measurements } from "../../shared/garments";
+import { assignLetters, canMove, parseOrderRef, STATUSES, type Status } from "../../shared/orders";
 import { readJson } from "../validate";
 import { containsPattern, likeEsc } from "./customers";
 import { staffNames } from "./staff";
@@ -53,7 +53,8 @@ export async function listOrders(
     const digits = q.replace(/\D/g, "");
     const match: SQL[] = [likeEsc(customers.name, containsPattern(q))];
     if (digits.length >= 3) match.push(likeEsc(customers.phone, containsPattern(digits)));
-    if (/^\d+$/.test(q)) match.push(eq(orders.orderNo, Number(q)));
+    const ref = parseOrderRef(q); // "1001" or "1001B"
+    if (ref) match.push(eq(orders.orderNo, ref.orderNo));
     where.push(or(...match));
   }
   const rows = await db
@@ -88,10 +89,11 @@ export async function listOrders(
   }));
 }
 
+/** Stored items. Older orders have no letters yet: they get A, B, C… in order (saved on the next edit). */
 export function parseItems(json: string): OrderItem[] {
   try {
     const v = JSON.parse(json) as OrderItem[];
-    return Array.isArray(v) ? v : [];
+    return Array.isArray(v) ? assignLetters(v) : [];
   } catch {
     return [];
   }
@@ -103,10 +105,16 @@ function pickFields(garmentKey: string, m: Measurements): Measurements {
   return Object.fromEntries(Object.entries(m).filter(([k]) => (fields as readonly string[]).includes(k)));
 }
 
-/** Validated input → what we store. Design option keys were already checked by the schema. */
-function cleanItems(input: OrderItemInput[]): OrderItem[] {
-  return input.map((i) => ({
+/**
+ * Validated input → what we store. Design option keys were already checked by the schema.
+ * Letters come from `prev` (the order as saved), so an item keeps its letter; new items get the next ones.
+ */
+function cleanItems(input: OrderItemInput[], prev: OrderItem[] = []): OrderItem[] {
+  const prevLetter = new Map(prev.map((p) => [p.id, p.letter]));
+  const lettered = assignLetters(input.map((i) => ({ i, letter: prevLetter.get(i.id.toLowerCase()) ?? null })));
+  return lettered.map(({ i, letter }) => ({
     id: i.id.toLowerCase(),
+    letter,
     garment: i.garment,
     name: i.garment === "custom" ? (i.name ?? null) : null,
     quantity: i.quantity ?? 1,
@@ -116,10 +124,6 @@ function cleanItems(input: OrderItemInput[]): OrderItem[] {
   }));
 }
 
-/** All garments' measurements in one set (a later garment wins on the same field), for saving to the customer. */
-function mergedMeasurements(items: OrderItem[]): Measurements {
-  return Object.assign({}, ...items.map((i) => i.measurements));
-}
 
 /** True when every tagged staff id belongs to this shop. */
 async function staffOk(db: Db, shopId: string, items: OrderItem[]): Promise<boolean> {
@@ -131,12 +135,29 @@ function badAdvance(total: number | null | undefined, advance: number | null | u
   return total != null && advance != null && advance > total;
 }
 
-/** Merges order measurements into the customer's master set, in SQL (json_patch). */
-function saveToMasterStmt(env: AppEnv["Bindings"], shopId: string, customerId: string, m: Measurements, now: string) {
+/**
+ * Saves the garments' measurements to the customer, per garment type ({ blouse: {…}, kurti: {…} }), merged
+ * field by field in SQL (json_patch), so a blouse's numbers never overwrite a kurti's.
+ * Returns null when there is nothing to save.
+ */
+function saveMeasurementsStmt(env: AppEnv["Bindings"], shopId: string, customerId: string, items: OrderItem[], now: string) {
+  const patch: Record<string, Measurements> = {};
+  for (const i of items) {
+    if (!Object.keys(i.measurements).length) continue;
+    const key = measureKey(i.garment, i.name);
+    patch[key] = { ...patch[key], ...i.measurements };
+  }
+  if (!Object.keys(patch).length) return null;
   return env.DB.prepare(
-    `UPDATE customers SET measurements = json_patch(coalesce(measurements, '{}'), ?), measurements_updated_at = ?
+    `UPDATE customers SET garment_measurements = json_patch(coalesce(garment_measurements, '{}'), ?),
+       measurements_updated_at = ?
      WHERE id = ? AND shop_id = ?`,
-  ).bind(JSON.stringify(m), now, customerId, shopId);
+  ).bind(JSON.stringify(patch), now, customerId, shopId);
+}
+
+function sameMeasurements(a: Measurements, b: Measurements): boolean {
+  const ka = Object.keys(a) as (keyof Measurements)[];
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
 }
 
 async function loadDetail(db: Db, shopId: string, id: string): Promise<OrderDetail | null> {
@@ -158,6 +179,7 @@ async function loadDetail(db: Db, shopId: string, id: string): Promise<OrderDeta
   // Built field by field: older orders may carry fields we no longer use (e.g. a fabric colour).
   const items: OrderItemView[] = raw.map((i) => ({
     id: i.id,
+    letter: i.letter,
     garment: i.garment,
     name: i.name,
     quantity: i.quantity,
@@ -234,7 +256,9 @@ orderRoutes.post("/", async (c) => {
       shopId,
     ),
   ];
-  if (d.saveToMaster) stmts.push(saveToMasterStmt(c.env, shopId, d.customerId, mergedMeasurements(items), now));
+  // Measurements taken for an order are the customer's measurements: always saved, per garment.
+  const save = saveMeasurementsStmt(c.env, shopId, d.customerId, items, now);
+  if (save) stmts.push(save);
   await c.env.DB.batch(stmts);
 
   return c.json(await loadDetail(c.var.db, shopId, id), 201);
@@ -264,7 +288,8 @@ orderRoutes.patch("/:id", async (c) => {
 
   const now = new Date().toISOString();
   const changes: Partial<OrderRow> = { updatedAt: now };
-  const items = d.items !== undefined ? cleanItems(d.items) : undefined;
+  const prevItems = parseItems(cur.items);
+  const items = d.items !== undefined ? cleanItems(d.items, prevItems) : undefined;
   if (items && !(await staffOk(c.var.db, shopId, items))) return c.json({ error: "not_found" }, 404);
   if (items) changes.items = JSON.stringify(items);
   if (d.notes !== undefined) changes.notes = d.notes || null;
@@ -273,7 +298,14 @@ orderRoutes.patch("/:id", async (c) => {
   if (d.advanceAmount !== undefined) changes.advanceAmount = d.advanceAmount;
 
   await c.var.db.update(orders).set(changes).where(and(eq(orders.id, id), eq(orders.shopId, shopId)));
-  if (d.saveToMaster && items) await saveToMasterStmt(c.env, shopId, cur.customerId, mergedMeasurements(items), now).run();
+  // Save only garments that are new or whose numbers changed, so editing an old order (e.g. its due date)
+  // never puts old numbers back over the customer's newer ones.
+  if (items) {
+    const before = new Map(prevItems.map((p) => [p.id, p.measurements]));
+    const changed = items.filter((i) => !before.has(i.id) || !sameMeasurements(before.get(i.id)!, i.measurements));
+    const save = saveMeasurementsStmt(c.env, shopId, cur.customerId, changed, now);
+    if (save) await save.run();
+  }
   // A garment taken out of the order takes its photos with it.
   if (items) {
     const keep = new Set(items.map((i) => i.id));

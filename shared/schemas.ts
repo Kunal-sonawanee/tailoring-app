@@ -2,7 +2,7 @@
 import { z } from "zod";
 import { normalizePhone, toLatinDigits } from "./phone";
 import type { Plan } from "./plan";
-import { ALL_FIELDS, GARMENT_KEYS, MAX_CUSTOM_TEXT, garmentByKey, type Measurements } from "./garments";
+import { ALL_FIELDS, GARMENT_KEYS, MAX_CUSTOM_TEXT, garmentByKey, garmentOfKey, type Measurements } from "./garments";
 import { STATUSES, WA_STAGES, type Status } from "./orders";
 import { isValidDate, type Range } from "./dates";
 
@@ -56,7 +56,21 @@ const measure = z
   .max(300)
   .refine((n) => Number.isInteger(n * 4), "quarter");
 export const measurementsSchema = z.partialRecord(z.enum(ALL_FIELDS), measure);
-export const putMeasurementsSchema = z.object({ measurements: measurementsSchema });
+/** "blouse", "kurti"… or "custom:<name>" (see measureKey in shared/garments.ts). */
+const measureKeySchema = z
+  .string()
+  .max(MAX_CUSTOM_TEXT + 7)
+  .refine((k) => !!garmentOfKey(k) && k !== "custom" && k !== "custom:", "garment");
+/**
+ * Saves one garment's measurements for the customer (replaces that garment's set).
+ * Without `garment` it replaces the older single set (kept for old app versions).
+ */
+export const putMeasurementsSchema = z
+  .object({ garment: measureKeySchema.optional(), measurements: measurementsSchema })
+  .refine((v) => !v.garment || Object.keys(v.measurements).every((f) => (garmentOfKey(v.garment!)!.fields as readonly string[]).includes(f)), {
+    message: "bad_field",
+    path: ["measurements"],
+  });
 
 // ---- Orders ----
 
@@ -95,6 +109,7 @@ const items = z
 export const orderCreateSchema = z.object({
   customerId: z.string().min(1),
   items,
+  /** Ignored: measurements are always saved to the customer (per garment). Kept so old app versions still work. */
   saveToMaster: z.boolean().optional(),
   notes,
   dueDate,
@@ -105,7 +120,7 @@ export type OrderCreate = z.input<typeof orderCreateSchema>;
 
 /** Edit: `items` replaces the whole list (keep ids to keep their photos). */
 export const orderPatchSchema = z
-  .object({ items, saveToMaster: z.boolean(), notes, dueDate, totalAmount: rupees, advanceAmount: rupees })
+  .object({ items, saveToMaster: z.boolean(), notes, dueDate, totalAmount: rupees, advanceAmount: rupees }) // saveToMaster: ignored
   .partial();
 export type OrderPatch = z.input<typeof orderPatchSchema>;
 
@@ -166,7 +181,10 @@ export type Dashboard = { range: Range; from: string; to: string; cards: Dashboa
 
 export type CustomerDetail = CustomerListItem & {
   notes: string | null;
+  /** The older single set; used to fill a garment that has no saved set yet. */
   measurements: Measurements;
+  /** Saved measurements per garment type: { blouse: {…}, kurti: {…}, "custom:frock": {…} }. */
+  garmentMeasurements: Record<string, Measurements>;
   measurementsUpdatedAt: string | null;
   orders: OrderListItem[];
 };
@@ -175,6 +193,8 @@ export type Photo = { id: string; kind: PhotoKind; itemId: string | null };
 
 export type OrderItem = {
   id: string;
+  /** A, B, C… shown as 1001A. Given by the server; never changes once given. */
+  letter: string;
   garment: string;
   name: string | null;
   quantity: number;
@@ -212,6 +232,8 @@ export type Me = {
     id: string;
     name: string;
     ownerName: string;
+    /** The shop's phone (the owner's login number), printed on bills. */
+    phone: string;
     address: string | null;
     /** URL of the shop's logo, or null. Changes whenever a new logo is uploaded. */
     logoUrl: string | null;
