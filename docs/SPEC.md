@@ -1,5 +1,7 @@
 # Tailoring App — Requirements & Build Spec (V1 usable prototype)
 
+> **Superseded (7 Dec 2026)** by [`Kantex Tailor — v1 Build Spec.md`](../Kantex%20Tailor%20—%20v1%20Build%20Spec.md). Kept for history only.
+
 Owner: Kanthya (Kantex Technologies) · Client: The Stitch Art, Nashik · Version: 0.1 (18 Nov 2026)
 
 Items marked **[CONFIRM]** are assumptions to verify against the shop's paper register.

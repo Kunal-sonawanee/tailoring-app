@@ -1,0 +1,34 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  // One Worker serves the React build (static assets) and the API under /api.
+  // Same origin, so the session cookie needs no CORS setup.
+  "name": "kantex-tailor",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "assets": {
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kantex-tailor",
+      // Placeholder: local dev works with it. Before the first deploy, run
+      // `wrangler d1 create kantex-tailor` (needs Kunal's yes) and paste the id here.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "r2_buckets": [
+    {
+      // Private bucket for order photos (Day 2). Never public; served through the Worker.
+      "binding": "PHOTOS",
+      "bucket_name": "kantex-tailor-photos"
+    }
+  ],
+  "observability": {
+    // We log only route + error name, never request bodies.
+    "enabled": true
+  }
+}

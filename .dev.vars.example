@@ -1,0 +1,9 @@
+# Copy to .dev.vars for local development. Never commit .dev.vars.
+
+# Protects /api/admin/* (PIN reset, plan changes). Remote: `wrangler secret put ADMIN_SECRET`.
+# Use a long random value (32+ characters).
+ADMIN_SECRET=change-me-to-a-long-random-string
+
+# Set to 1 only when testing from a phone over plain http on your LAN
+# (browsers drop Secure cookies on http://192.168.x.x).
+DEV_INSECURE_COOKIE=1

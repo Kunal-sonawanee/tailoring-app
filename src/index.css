@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+@theme {
+  --color-brand: #7c3aed;
+  --color-brand-dark: #6d28d9;
+  --color-ink: #111827;
+  --color-muted: #6b7280;
+  --color-page: #f9fafb;
+}
+
+html {
+  /* Body text 16 px. Android ships Noto Sans Devanagari, so Marathi needs no web font. */
+  font-size: 16px;
+  font-family: system-ui, "Noto Sans", "Noto Sans Devanagari", sans-serif;
+  color: var(--color-ink);
+  background: var(--color-page);
+  -webkit-tap-highlight-color: transparent;
+}
+
+input,
+button,
+select,
+textarea {
+  font: inherit;
+}
+
+/* Sections slide in as they scroll into view (src/components/Reveal.tsx). */
+.reveal {
+  opacity: 0;
+  transform: translateY(18px);
+  transition: opacity 0.35s ease-out, transform 0.35s ease-out;
+}
+.reveal.is-in {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .reveal {
+    opacity: 1;
+    transform: none;
+    transition: none;
+  }
+}
