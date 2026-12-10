@@ -2,7 +2,7 @@
   "$schema": "node_modules/wrangler/config-schema.json",
   // One Worker serves the React build (static assets) and the API under /api.
   // Same origin, so the session cookie needs no CORS setup.
-  "name": "kantex-tailor",
+  "name": "shilai",
   "main": "worker/index.ts",
   "compatibility_date": "2026-10-01",
   "compatibility_flags": ["nodejs_compat"],

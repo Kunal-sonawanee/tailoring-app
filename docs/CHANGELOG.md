@@ -97,3 +97,11 @@
 ## 10 Dec 2026 — Orders calendar
 - Orders screen has **List / Calendar** buttons (the choice is remembered on the phone). Calendar = one month by due date: each day shows how many orders are due; red = late (past day, not ready yet), green ✓ = all ready or delivered. Tap a day → its orders below (page scrolls to them). Search, status and stitcher filters still apply.
 - API: `GET /orders?month=YYYY-MM` (sorted by due date; bad month → 400). 133 tests.
+
+## 11 Dec 2026 — Live
+- First deploy: https://kantex-tailor.kunal-sonawane.workers.dev (D1 `kantex-tailor` be1c2665…, R2 `kantex-tailor-photos`, hourly cron `17 * * * *`). Migrations 0000–0010 applied remotely.
+- Checked live: security headers (CSP, HSTS, frame-ancestors none), `/api/me` 401 without login, cross-site POST 403, admin 404 until `ADMIN_SECRET` is set.
+
+## 11 Dec 2026 — Renamed to Shilai
+- App name the tailor sees: **Shilai** (शिलाई in Marathi): home-screen name, tab title, login heading.
+- Worker renamed `kantex-tailor` → `shilai`: https://shilai.kunal-sonawane.workers.dev. Database and photo bucket keep their internal names (`kantex-tailor`, `kantex-tailor-photos`).

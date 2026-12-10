@@ -107,7 +107,7 @@ console.log(`${shops.length} shop(s)`);
 // All late = the hourly job isn't running at all; say that once. Some late = name them.
 const late = shops.filter((s) => s.late);
 if (late.length && late.length === shops.length) {
-  problems.push(`the automatic backup is not running: no shop was copied in the last day. Check the cron trigger in the Cloudflare dashboard (Workers → kantex-tailor → Settings → Triggers).`);
+  problems.push(`the automatic backup is not running: no shop was copied in the last day. Check the cron trigger in the Cloudflare dashboard (Workers → shilai → Settings → Triggers).`);
 } else {
   for (const s of late) problems.push(`shop "${s.name}" (${s.id}): automatic backup late (last: ${s.lastBackupAt ?? "never"})`);
 }
