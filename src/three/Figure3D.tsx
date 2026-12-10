@@ -23,6 +23,8 @@ const ZONE_OPTIONS: Record<Zone, string[]> = {
 export type Figure3DProps = {
   garment: string | null;
   design: Record<string, string>;
+  /** The clothes this shop shows (Settings → Clothes). */
+  garments?: readonly string[];
   onGarment: (key: string) => void;
   onDesign: (option: string, value: string | undefined) => void;
   /** A picture of the figure, to keep as a sketch. */
@@ -180,7 +182,9 @@ export default function Figure3D(props: Figure3DProps) {
     () => (zone && g && garmentFits ? g.design.filter((o) => ZONE_OPTIONS[zone].includes(o.key)) : []),
     [zone, g, garmentFits],
   );
-  const garmentChoices = GARMENTS.filter((x) => (wantsBottom ? x.area === "bottom" : x.area !== "bottom"));
+  const garmentChoices = GARMENTS.filter(
+    (x) => (!props.garments || props.garments.includes(x.key)) && (wantsBottom ? x.area === "bottom" : x.area !== "bottom"),
+  );
 
   function snapshot() {
     const s = scene.current;

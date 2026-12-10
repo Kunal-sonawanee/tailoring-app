@@ -1,6 +1,7 @@
 // Small line drawings for garments and design choices, so the tailor picks by picture, not by word.
-// All drawn in a 64×64 box: white = cloth, grey = skin/cut-out, currentColor = outline. No image files.
-import type { ReactNode } from "react";
+// All drawn in a 64×64 box: white = cloth, grey = skin/cut-out, currentColor = outline.
+// Cloth tiles use small photo-style pictures from public/garments/ (WebP, ~6 KB each), with the drawing as fallback.
+import { useState, type ReactNode } from "react";
 import type { DesignOption } from "../../shared/garments";
 
 const SKIN = "#e5e7eb";
@@ -275,8 +276,35 @@ export function DesignArt({ art, value }: { art: DesignOption["art"]; value: str
   }
 }
 
-/** Picture for a garment tile. */
-export function GarmentArt({ garment, size = 64 }: { garment: string; size?: number }) {
+/** Cloths that have a picture in public/garments/<key>.webp. */
+const GARMENT_PHOTOS = new Set(["blouse", "kurti", "salwar", "pant", "shirt", "custom"]);
+
+/**
+ * Picture for a garment tile. A photo-style picture when there is one; `outline` asks for the line
+ * drawing instead (the drawing pad traces over it). Unknown cloths show the custom picture.
+ */
+export function GarmentArt({ garment, size = 64, outline = false }: { garment: string; size?: number; outline?: boolean }) {
+  const [broken, setBroken] = useState(false);
+  const key = GARMENT_PHOTOS.has(garment) ? garment : "custom";
+  if (outline || broken) return <GarmentLines garment={garment} size={size} />;
+  return (
+    <img
+      src={`/garments/${key}.webp`}
+      alt=""
+      width={size}
+      height={size}
+      loading="lazy"
+      decoding="async"
+      draggable={false}
+      onError={() => setBroken(true)}
+      style={{ width: size, height: size }}
+      // multiply: the white around the cloth takes the tile's colour, so it sits on any background.
+      className="shrink-0 select-none object-contain mix-blend-multiply"
+    />
+  );
+}
+
+function GarmentLines({ garment, size }: { garment: string; size: number }) {
   switch (garment) {
     case "blouse":
       return (

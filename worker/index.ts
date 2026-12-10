@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { secureHeaders } from "hono/secure-headers";
+import { bodyLimit } from "hono/body-limit";
 import { drizzle } from "drizzle-orm/d1";
 import * as schema from "./db/schema";
 import { authRoutes } from "./routes/auth";
@@ -10,9 +12,44 @@ import { orderRoutes } from "./routes/orders";
 import { orderPhotoRoutes, photoRoutes } from "./routes/photos";
 import { staffRoutes } from "./routes/staff";
 import { planGuard, requireSession } from "./auth/session";
+import { hourly } from "./backup";
+import { MAX_PHOTO_BYTES } from "../shared/schemas";
 import type { AppEnv } from "./types";
 
 export const app = new Hono<AppEnv>().basePath("/api");
+
+// Security headers on every API answer (the app's pages get theirs from public/_headers).
+app.use(
+  "*",
+  secureHeaders({
+    contentSecurityPolicy: { defaultSrc: ["'none'"], frameAncestors: ["'none'"] },
+    strictTransportSecurity: "max-age=31536000; includeSubDomains",
+    referrerPolicy: "no-referrer",
+    xFrameOptions: "DENY",
+    crossOriginResourcePolicy: "same-origin",
+  }),
+);
+
+// Writes only from this app's own pages. A form or script on another site can't post here
+// (the cookie is SameSite=Lax too; this is a second lock). Tools without a browser send no Origin.
+app.use("*", async (c, next) => {
+  if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method)) {
+    const origin = c.req.header("origin");
+    const site = c.req.header("sec-fetch-site");
+    if ((origin && origin !== new URL(c.req.url).origin) || site === "cross-site") return c.json({ error: "forbidden" }, 403);
+  }
+  await next();
+});
+
+// Size limits before anything is read: photos and the logo up to MAX_PHOTO_BYTES, everything else 128 KB.
+const isUpload = (path: string, method: string) =>
+  (method === "POST" && /^\/api\/orders\/[^/]+\/photos$/.test(path)) || (method === "PUT" && path === "/api/shop/logo");
+app.use("*", (c, next) =>
+  bodyLimit({
+    maxSize: isUpload(c.req.path, c.req.method) ? MAX_PHOTO_BYTES : 128 * 1024,
+    onError: (c) => c.json({ error: isUpload(c.req.path, c.req.method) ? "photo_too_big" : "too_big" }, 413),
+  })(c, next),
+);
 
 app.use("*", async (c, next) => {
   c.set("db", drizzle(c.env.DB, { schema }));
@@ -44,4 +81,15 @@ app.onError((err, c) => {
   return c.json({ error: "server_error" }, 500);
 });
 
-export default { fetch: app.fetch } satisfies ExportedHandler<AppEnv["Bindings"]>;
+export default {
+  fetch: app.fetch,
+  // Hourly: backups, photo trash, old sessions (worker/backup.ts). Only route + error name are logged.
+  async scheduled(_event, env, ctx) {
+    ctx.waitUntil(
+      hourly(env).catch((e: Error) => {
+        console.error(`Cron error: ${e.name}`);
+        throw e;
+      }),
+    );
+  },
+} satisfies ExportedHandler<AppEnv["Bindings"]>;

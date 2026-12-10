@@ -33,7 +33,7 @@ describe("photos", () => {
     expect(row!.bytes).toBe(2000);
 
     const detail = (await (await api("GET", `/orders/${order.id}`, { cookie })).json()) as OrderDetail;
-    expect(detail.photos).toEqual([{ id: photo.id, kind: "sketch", itemId: null }]);
+    expect(detail.photos).toEqual([{ id: photo.id, kind: "sketch", itemId: null, designKey: null }]);
 
     const get = await api("GET", `/photos/${photo.id}`, { cookie });
     expect(get.status).toBe(200);

@@ -29,10 +29,11 @@ export async function api<T>(method: string, path: string, body?: unknown): Prom
 
 /** Sends one compressed JPEG for an order. */
 /** Uploads one JPEG to an order. `itemId` ties it to one garment of the order. */
-export async function uploadPhoto(orderId: string, kind: string, jpeg: Blob, itemId?: string | null) {
+/** `designKey`: a drawn own design for that option of the cloth (replaces an earlier one). */
+export async function uploadPhoto(orderId: string, kind: string, jpeg: Blob, itemId?: string | null, designKey?: string | null) {
   let res: Response;
   try {
-    const q = new URLSearchParams({ kind, ...(itemId ? { item: itemId } : {}) });
+    const q = new URLSearchParams({ kind, ...(itemId ? { item: itemId } : {}), ...(designKey ? { design: designKey } : {}) });
     res = await fetch(`/api/orders/${orderId}/photos?${q}`, {
       method: "POST",
       credentials: "same-origin",
@@ -65,7 +66,7 @@ export async function uploadLogo(jpeg: Blob): Promise<Me["shop"]> {
   return json as Me["shop"];
 }
 
-const KNOWN = ["phone_taken", "shop_locked", "too_many_photos", "photo_too_big", "not_found", "bad_item"];
+const KNOWN = ["phone_taken", "shop_locked", "too_many_photos", "photo_too_big", "not_found", "bad_item", "edited_elsewhere", "too_big", "forbidden"];
 
 /**
  * Turns an API failure into an i18n key + values for the error line under a form.

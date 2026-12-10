@@ -6,6 +6,7 @@ import { api, errorText, uploadLogo } from "../api";
 import { compressLogo, PhotoTooBig } from "../compress";
 import { AddPhotoButton } from "./Photos";
 import { FormError } from "./ui";
+import { ask } from "./Confirm";
 import { Icon } from "./icons";
 
 /** Round logo, or the shop name's first letter when there is none. */
@@ -39,7 +40,7 @@ export function LogoPicker({ shop, onChanged }: { shop: Me["shop"]; onChanged: (
   }
 
   async function remove() {
-    if (!window.confirm(t("logo.confirmRemove"))) return;
+    if (!(await ask({ title: t("logo.confirmRemove"), ok: t("common.delete"), danger: true, icon: "trash" }))) return;
     setErr(null);
     try {
       onChanged(await api<Me["shop"]>("DELETE", "/shop/logo"));

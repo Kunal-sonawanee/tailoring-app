@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GarmentArt } from "./DesignArt";
 import { Icon } from "./icons";
+import { ask } from "./Confirm";
 
 type Stroke = { color: string; width: number; points: [number, number][] }; // points in 0..1
 
@@ -114,7 +115,12 @@ export function DrawPad({ garment, onDone, onClose }: { garment: string | null; 
   return (
     <div className="fixed inset-0 z-50 flex flex-col items-center gap-3 overflow-y-auto bg-page p-3" role="dialog" aria-modal="true">
       <div className="flex w-full max-w-[520px] items-center justify-between">
-        <button type="button" onClick={onClose} className="flex h-12 w-12 items-center justify-center rounded-xl" aria-label={t("common.close")}>
+        <button
+          type="button"
+          onClick={async () => (!strokes.length || (await ask({ title: t("draw.confirmLeave"), ok: t("draw.leave"), danger: true }))) && onClose()}
+          className="flex h-12 w-12 items-center justify-center rounded-xl"
+          aria-label={t("common.close")}
+        >
           <Icon name="x" />
         </button>
         <h2 className="text-xl font-semibold">{t("draw.title")}</h2>
@@ -126,7 +132,7 @@ export function DrawPad({ garment, onDone, onClose }: { garment: string | null; 
 
       <div className="relative rounded-xl bg-white shadow" style={{ width: size, height: size }}>
         <div ref={guide} className="pointer-events-none absolute inset-0 text-gray-900 opacity-25 [&>svg]:h-full [&>svg]:w-full">
-          <GarmentArt garment={garment ?? "custom"} size={size} />
+          <GarmentArt garment={garment ?? "custom"} size={size} outline />
         </div>
         <canvas
           ref={canvas}
@@ -167,7 +173,7 @@ export function DrawPad({ garment, onDone, onClose }: { garment: string | null; 
         <button
           type="button"
           disabled={!strokes.length}
-          onClick={() => window.confirm(`${t("draw.clear")}?`) && setStrokes([])}
+          onClick={async () => (await ask({ title: t("draw.confirmClear"), ok: t("draw.clear"), danger: true, icon: "trash" })) && setStrokes([])}
           className={`${btn} border-gray-300 bg-white disabled:opacity-40`}
         >
           <Icon name="trash" size={18} />

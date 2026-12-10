@@ -99,11 +99,17 @@ export function MeasureGrid({
   value,
   onChange,
   bad = [],
+  required = [],
+  showMissing = false,
 }: {
   fields: readonly MeasureField[];
   value: MeasureText;
   onChange: (v: MeasureText) => void;
   bad?: readonly MeasureField[];
+  /** Must-fill fields get a red *. */
+  required?: readonly MeasureField[];
+  /** After a save attempt: empty must-fill boxes turn red. */
+  showMissing?: boolean;
 }) {
   const { t } = useTranslation();
   const [active, setActive] = useState<MeasureField | null>(null);
@@ -117,29 +123,56 @@ export function MeasureGrid({
         </div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 md:grid md:grid-cols-2 md:content-start md:gap-x-6">
-        {fields.map((f) => (
+        {fields.map((f, i) => {
+          const last = i === fields.length - 1;
+          const req = required.includes(f);
+          const missing = showMissing && req && !value[f]?.trim();
+          const red = missing || bad.includes(f);
+          return (
           <label key={f} className="flex items-center gap-2 border-b border-gray-100 pb-2">
-            <span className={`min-w-0 flex-1 text-base leading-tight ${active === f ? "font-semibold text-brand" : "text-muted"}`}>
+            <span
+              className={`min-w-0 flex-1 text-base leading-tight ${
+                active === f ? "font-semibold text-brand" : missing ? "font-medium text-red-700" : req ? "text-ink" : "text-muted"
+              }`}
+            >
               {t(`fields.${f}`)}
+              {req && (
+                <span className="ml-0.5 font-bold text-red-600" aria-hidden="true">
+                  *
+                </span>
+              )}
             </span>
             <input
               ref={(el) => {
                 inputs.current[f] = el;
               }}
               inputMode="decimal"
-              enterKeyHint="next"
+              enterKeyHint={last ? "done" : "next"}
               autoComplete="off"
+              // Keyboard's Next/OK: straight to the next box (its old number selected, so typing replaces it).
+              // The last box's Done closes the keyboard.
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                e.preventDefault();
+                const next = last ? null : inputs.current[fields[i + 1]];
+                if (next) {
+                  next.focus();
+                  next.select();
+                } else e.currentTarget.blur();
+              }}
               value={value[f] ?? ""}
               onFocus={() => setActive(f)}
               onBlur={() => setActive((a) => (a === f ? null : a))}
               onChange={(e) => onChange({ ...value, [f]: e.target.value })}
-              className={`h-12 w-20 shrink-0 rounded-xl border-2 bg-white px-2 text-center text-[22px] font-semibold outline-none focus:border-brand focus:ring-4 focus:ring-brand/10 ${
-                bad.includes(f) ? "border-red-600" : "border-gray-200"
+              className={`h-12 w-20 shrink-0 rounded-xl border-2 px-2 text-center text-[22px] font-semibold outline-none focus:border-brand focus:ring-4 focus:ring-brand/10 ${
+                red ? "border-red-600 bg-red-50" : value[f]?.trim() ? "border-brand/30 bg-brand-soft/50" : "border-gray-200 bg-white"
               }`}
-              aria-invalid={bad.includes(f)}
+              aria-invalid={red}
+              aria-required={req}
             />
           </label>
-        ))}
+          );
+        })}
       </div>
     </div>
   );

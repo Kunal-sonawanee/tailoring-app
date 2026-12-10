@@ -17,14 +17,16 @@ import { Card, FormError, OutlineButton, PrimaryButton } from "../components/ui"
 import { Icon } from "../components/icons";
 import { BAR, PriorityWord, STATUS_CHIP, STATUS_DOT } from "../components/OrderRow";
 import { Avatar } from "./Customers";
-import { DesignArt } from "../components/DesignArt";
+import { DesignArt, GarmentArt } from "../components/DesignArt";
 import { DrawPad } from "../components/DrawPad";
-import { AddPhotoButton, Thumbs } from "../components/Photos";
-import { designValueText, garmentName, itemsText } from "../garmentText";
+import { AddPhotoButton, PhotoViewer, Thumbs } from "../components/Photos";
+import { designValueText, garmentName, isOwnDesign, itemsText } from "../garmentText";
 import { sendWhatsApp } from "../whatsapp";
 import { useApi, clearApiCache } from "../useApi";
 import { navigate } from "../router";
 import { useMe } from "../me";
+import { ask } from "../components/Confirm";
+import { History } from "../components/History";
 
 export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: boolean; failedPhotos: number }) {
   const { t } = useTranslation();
@@ -33,7 +35,7 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
   const [menu, setMenu] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [drawFor, setDrawFor] = useState<OrderItemView | null>(null);
+  const [drawFor, setDrawFor] = useState<{ item: OrderItemView; option?: string } | null>(null);
 
   if (!o) {
     return (
@@ -58,11 +60,12 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
     }
   }
 
-  async function addPhoto(itemId: string | null, kind: "fabric" | "sketch", source: File | Blob) {
+  /** designKey: the drawing of one own design (e.g. front neck); it replaces the earlier drawing of that design. */
+  async function addPhoto(itemId: string | null, kind: "fabric" | "sketch", source: File | Blob, designKey?: string) {
     setErr(null);
     try {
       const jpeg = source instanceof File ? await compressPhoto(source) : source;
-      await uploadPhoto(id, kind, jpeg, itemId);
+      await uploadPhoto(id, kind, jpeg, itemId, designKey);
       await reload();
     } catch (e) {
       setErr(e instanceof PhotoTooBig ? t("error.original_too_big") : t(...errorText(e)));
@@ -83,7 +86,35 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
   const prev = prevStatus(o.status);
   const p = priority(o.status, o.dueDate);
   const canCancel = o.status !== "delivered" && o.status !== "cancelled";
+  const canEdit = o.status !== "cancelled"; // a cancelled order is closed (the server refuses edits too)
   const balance = o.totalAmount !== null ? o.totalAmount - (o.advanceAmount ?? 0) : null;
+
+  // Rules: a delivered order is edited only after a warning; cancelling reminds about any advance taken.
+  async function edit() {
+    if (o!.status === "delivered" && !(await ask({ title: t("orders.confirmEditDelivered"), body: t("orders.confirmEditDeliveredBody"), ok: t("common.edit"), icon: "edit" }))) return;
+    navigate(`/orders/${id}/edit`);
+  }
+  async function cancel() {
+    setMenu(false);
+    const advance = me.shop.usesPayments ? (o!.advanceAmount ?? 0) : 0;
+    const ok = await ask({
+      title: t("orders.confirmCancelTitle", { no: o!.orderNo }),
+      body: (
+        <>
+          <p>{t("orders.confirmCancel")}</p>
+          {advance > 0 && (
+            <p className="mt-2 rounded-xl bg-gold-soft px-3 py-2 font-medium text-amber-950">
+              {t("orders.cancelAdvance", { amount: formatMoney(advance) })}
+            </p>
+          )}
+        </>
+      ),
+      ok: t("orders.cancel"),
+      danger: true,
+      icon: "x",
+    });
+    if (ok) void move("cancelled");
+  }
 
   return (
     <Page
@@ -91,13 +122,12 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
       back
       action={
         <div className="relative flex">
-          <button
-            onClick={() => navigate(`/orders/${id}/edit`)}
-            className="flex h-12 items-center gap-1 rounded-xl px-2 text-lg text-brand"
-          >
-            <Icon name="edit" />
-            {t("common.edit")}
-          </button>
+          {canEdit && (
+            <button onClick={edit} className="flex h-12 items-center gap-1 rounded-xl px-2 text-lg text-brand">
+              <Icon name="edit" />
+              {t("common.edit")}
+            </button>
+          )}
           {canCancel && (
             <button onClick={() => setMenu((m) => !m)} className="flex h-12 w-12 items-center justify-center rounded-xl" aria-label="⋮">
               <Icon name="more" />
@@ -106,7 +136,7 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
           {menu && (
             <div className="absolute right-0 top-12 z-20 w-64 rounded-xl bg-white p-2 shadow-lg">
               <button
-                onClick={() => window.confirm(t("orders.confirmCancel")) && move("cancelled")}
+                onClick={cancel}
                 className="flex h-12 w-full items-center gap-2 rounded-lg px-3 text-lg text-red-700 active:bg-red-50"
               >
                 <Icon name="x" />
@@ -179,9 +209,9 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
         </OutlineButton>
       )}
 
-      {me.shop.usesPayments && o.totalAmount !== null && (
+      {me.shop.usesPayments && (
         <>
-          <MoneyCard total={o.totalAmount} advance={o.advanceAmount} balance={balance} />
+          {o.totalAmount !== null && <MoneyCard total={o.totalAmount} advance={o.advanceAmount} balance={balance} />}
           <OutlineButton onClick={() => navigate(`/orders/${id}/invoice`)} className="min-h-14">
             <Icon name="receipt" />
             {t("invoice.open")}
@@ -205,8 +235,9 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
           unit={me.shop.unit === "cm" ? t("orders.unitCm") : t("orders.unitIn")}
           photos={o.photos.filter((p) => p.itemId === item.id)}
           onPhoto={(kind, f) => addPhoto(item.id, kind, f)}
-          onDraw={() => setDrawFor(item)}
+          onDraw={(option) => setDrawFor({ item, option })}
           onDelete={deletePhoto}
+          canEdit={canEdit}
         />
       ))}
 
@@ -216,16 +247,17 @@ export function OrderPage({ id, isNew, failedPhotos }: { id: string; isNew: bool
           <PhotoThumbs photos={o.photos.filter((p) => !p.itemId)} onDelete={deletePhoto} />
         </Card>
       )}
+      <History path={`/orders/${id}/history`} entity="order" />
       </div>
       </div>
 
       {drawFor && (
         <DrawPad
-          garment={drawFor.garment}
+          garment={drawFor.item.garment}
           onClose={() => setDrawFor(null)}
           onDone={(jpeg) => {
             setDrawFor(null);
-            void addPhoto(drawFor.id, "sketch", jpeg);
+            void addPhoto(drawFor.item.id, "sketch", jpeg, drawFor.option);
           }}
         />
       )}
@@ -238,7 +270,7 @@ function PhotoThumbs({ photos, onDelete }: { photos: Photo[]; onDelete: (id: str
   return (
     <Thumbs
       items={photos.map((p) => ({ key: p.id, src: `/api/photos/${p.id}`, alt: t(`photo.${p.kind}`) }))}
-      onRemove={(pid) => window.confirm(`${t("common.delete")}?`) && onDelete(pid)}
+      onRemove={async (pid) => (await ask({ title: t("photo.confirmDelete"), ok: t("common.delete"), danger: true, icon: "trash" })) && onDelete(pid)}
     />
   );
 }
@@ -251,26 +283,35 @@ function ItemView({
   onPhoto,
   onDraw,
   onDelete,
+  canEdit,
 }: {
   item: OrderItemView;
   title: string;
   unit: string;
   photos: Photo[];
   onPhoto: (kind: "fabric" | "sketch", f: File) => Promise<void>;
-  onDraw: () => void;
+  /** Opens the drawing pad; with an option, the drawing replaces that own design's picture. */
+  onDraw: (option?: string) => void;
   onDelete: (id: string) => void;
+  canEdit: boolean;
 }) {
   const { t } = useTranslation();
   const g = garmentByKey(item.garment);
   const fields = (g?.fields ?? []).filter((f) => item.measurements[f] !== undefined) as MeasureField[];
   const canAdd = photos.length < MAX_PHOTOS;
-  const sketches = photos.filter((p) => p.kind !== "fabric");
+  // A drawing of an own design shows in its design tile (tap to see it big), not among the sketches.
+  const tilePhoto = (k: string) => (isOwnDesign(item.garment, k, item.design[k]) ? photos.find((p) => p.designKey === k) : undefined);
+  const sketches = photos.filter((p) => p.kind !== "fabric" && !(p.designKey && tilePhoto(p.designKey)?.id === p.id));
+  const [viewing, setViewing] = useState<string | null>(null);
+  const viewPhoto = viewing ? tilePhoto(viewing) : undefined;
   const fabrics = photos.filter((p) => p.kind === "fabric");
 
   return (
-    <section className="flex flex-col gap-4 rounded-card border border-gray-200/70 bg-white p-4 shadow-card md:p-5">
-      <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
-        <span className="h-6 w-1.5 rounded-full bg-brand" aria-hidden="true" />
+    <section className="seam flex flex-col gap-4 rounded-card border border-gray-200/70 bg-white p-4 shadow-card md:p-5">
+      <h2 className="flex items-center gap-3 text-xl font-semibold tracking-tight">
+        <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-xl bg-page" aria-hidden="true">
+          <GarmentArt garment={item.garment} size={48} />
+        </span>
         {title}
         {item.quantity > 1 ? ` ×${item.quantity}` : ""}
       </h2>
@@ -288,6 +329,26 @@ function ItemView({
           <div className="grid grid-cols-3 gap-2 sm:grid-cols-4 xl:grid-cols-5">
             {Object.entries(item.design).map(([k, v]) => {
               const art = g?.design.find((o) => o.key === k)?.art;
+              const own = tilePhoto(k);
+              if (own) {
+                return (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setViewing(k)}
+                    className="flex flex-col items-center gap-1 rounded-xl border-2 border-brand/40 bg-brand-soft p-1.5 text-center active:bg-brand-soft/60"
+                  >
+                    <span className="text-sm text-muted">{t(`design.${k}`)}</span>
+                    <span className="relative">
+                      <img src={`/api/photos/${own.id}`} alt={v} loading="lazy" className="h-16 w-16 rounded-lg border border-brand/30 bg-white object-cover" />
+                      <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white shadow">
+                        <Icon name="search" size={14} />
+                      </span>
+                    </span>
+                    <span className="text-base font-semibold leading-tight">{v}</span>
+                  </button>
+                );
+              }
               return (
                 <div key={k} className="flex flex-col items-center rounded-xl border border-gray-200 bg-gray-50 p-1.5 text-center">
                   <span className="text-sm text-muted">{t(`design.${k}`)}</span>
@@ -298,6 +359,42 @@ function ItemView({
             })}
           </div>
         </div>
+      )}
+
+      {viewing && viewPhoto && (
+        <PhotoViewer
+          src={`/api/photos/${viewPhoto.id}`}
+          title={`${t(`design.${viewing}`)} · ${item.design[viewing]}`}
+          onClose={() => setViewing(null)}
+          actions={
+            canEdit && (
+              <>
+                <OutlineButton
+                  className="min-h-14 flex-1 border-red-300 bg-white text-red-700"
+                  onClick={async () => {
+                    if (!(await ask({ title: t("photo.confirmDelete"), ok: t("common.delete"), danger: true, icon: "trash" }))) return;
+                    setViewing(null);
+                    onDelete(viewPhoto.id);
+                  }}
+                >
+                  <Icon name="trash" />
+                  {t("common.delete")}
+                </OutlineButton>
+                <div className="flex-[2]">
+                  <PrimaryButton
+                    onClick={() => {
+                      setViewing(null);
+                      onDraw(viewing);
+                    }}
+                  >
+                    <Icon name="pen" />
+                    {t("photo.drawAgain")}
+                  </PrimaryButton>
+                </div>
+              </>
+            )
+          }
+        />
       )}
 
       {fields.length > 0 && (
@@ -323,7 +420,7 @@ function ItemView({
           <div className="flex gap-2">
             <button
               type="button"
-              onClick={onDraw}
+              onClick={() => onDraw()}
               className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-brand bg-white text-lg font-medium text-brand"
             >
               <Icon name="pen" />

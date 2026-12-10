@@ -9,11 +9,15 @@ const inputBase =
 export function Field({
   label,
   error,
+  mark,
   ...input
-}: { label: string; error?: string | null } & InputHTMLAttributes<HTMLInputElement>) {
+}: { label: string; error?: string | null; /** Shows a red * after the label. */ mark?: boolean } & InputHTMLAttributes<HTMLInputElement>) {
   return (
     <label className="block">
-      <span className="mb-1.5 block text-lg font-medium">{label}</span>
+      <span className="mb-1.5 block text-lg font-medium">
+        {label}
+        {mark && <Req />}
+      </span>
       <input
         {...input}
         className={`h-14 text-xl ${inputBase} ${error ? "border-red-600" : "border-gray-200"}`}
@@ -88,6 +92,15 @@ export function Choice<T extends string>({
         })}
       </div>
     </fieldset>
+  );
+}
+
+/** Red * for a must-fill field. */
+export function Req() {
+  return (
+    <span className="ml-0.5 font-bold text-red-600" aria-hidden="true">
+      *
+    </span>
   );
 }
 
@@ -205,13 +218,58 @@ export function Stepper({ label, value, onChange, min = 1, max = 99 }: {
   );
 }
 
-/** White card with an optional heading. */
-export function Card({ title, children, right }: { title?: string; children: ReactNode; right?: ReactNode }) {
+/** A form step's number in a circle; a green tick once that step is filled in. */
+export function StepBadge({ step, done }: { step: number; done?: boolean }) {
   return (
-    <section className="rounded-card border border-gray-200/70 bg-white p-4 shadow-card md:p-5">
+    <span
+      className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-base font-bold ${
+        done ? "bg-green-600 text-white" : "bg-brand-soft text-brand"
+      }`}
+      aria-hidden="true"
+    >
+      {done ? (
+        <svg viewBox="0 0 24 24" className="stitch-draw h-5 w-5" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 12l5 5 9-10" />
+        </svg>
+      ) : (
+        step
+      )}
+    </span>
+  );
+}
+
+/** White card with an optional heading. Form steps pass `step` (and `done`) for a numbered badge. */
+export function Card({
+  title,
+  children,
+  right,
+  step,
+  done,
+  id,
+  alert,
+}: {
+  title?: string;
+  children: ReactNode;
+  right?: ReactNode;
+  step?: number;
+  done?: boolean;
+  id?: string;
+  /** Red border: something here still has to be filled in. */
+  alert?: boolean;
+}) {
+  return (
+    <section
+      id={id}
+      className={`seam scroll-mt-20 rounded-card border bg-white p-4 shadow-card md:p-5 ${alert ? "border-red-400" : "border-gray-200/70"}`}
+    >
       {(title || right) && (
         <div className="mb-3 flex items-center justify-between gap-2">
-          {title && <h2 className="text-xl font-semibold tracking-tight">{title}</h2>}
+          {title && (
+            <h2 className="flex items-center gap-2 text-xl font-semibold tracking-tight">
+              {step !== undefined && <StepBadge step={step} done={done} />}
+              {title}
+            </h2>
+          )}
           {right}
         </div>
       )}

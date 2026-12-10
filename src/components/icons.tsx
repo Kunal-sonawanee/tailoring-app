@@ -30,6 +30,7 @@ const PATHS = {
   rupee: "M7 4h10M7 9h10M7 4h3a5 5 0 010 10H7l8 7",
   printer: "M6 9V3h12v6M6 18H4v-7h16v7h-2M8 14h8v7H8z",
   receipt: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
+  download: "M12 4v11M7 10l5 5 5-5M5 20h14",
 } as const;
 
 export type IconName = keyof typeof PATHS;

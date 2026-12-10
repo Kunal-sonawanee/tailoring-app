@@ -24,6 +24,7 @@ export function Page({
   title,
   icon,
   back = false,
+  onBack,
   action,
   children,
   nav = true,
@@ -34,6 +35,8 @@ export function Page({
   /** Shown before the title, e.g. the shop's logo on Home. */
   icon?: ReactNode;
   back?: boolean;
+  /** Replaces the plain Back (e.g. a form that asks before leaving unsaved changes). */
+  onBack?: () => void;
   action?: ReactNode;
   children: ReactNode;
   nav?: boolean;
@@ -48,11 +51,11 @@ export function Page({
     <div className={`min-h-dvh ${nav ? "pb-28 md:pb-10 md:pl-24 lg:pl-64" : "pb-10"}`}>
       {nav && <SideNav />}
       {hero ?? (
-        <header className="sticky top-0 z-10 border-b border-gray-200/70 bg-page/90 backdrop-blur-md print:hidden">
+        <header className="sticky top-0 z-10 bg-page/90 backdrop-blur-md print:hidden">
           <div className={`mx-auto flex min-h-16 items-center gap-1 px-2 md:px-6 ${width}`}>
             {back && (
               <button
-                onClick={goBack}
+                onClick={onBack ?? goBack}
                 className="flex h-12 w-12 items-center justify-center rounded-full text-lg hover:bg-gray-100 active:bg-gray-200"
                 aria-label={t("common.back")}
               >
@@ -63,6 +66,7 @@ export function Page({
             <h1 className={`flex-1 truncate text-2xl font-bold tracking-tight ${back ? "" : "pl-2"}`}>{title}</h1>
             {action}
           </div>
+          <div className="tape opacity-80" aria-hidden="true" />
         </header>
       )}
       <main className={`mx-auto flex flex-col gap-4 px-4 pt-4 md:gap-5 md:px-6 md:pt-6 ${width}`}>{children}</main>
@@ -150,8 +154,9 @@ export function Pending({ error, onRetry }: { error: unknown; onRetry: () => voi
   if (!error) {
     return (
       <div className="flex flex-col gap-3 py-2" aria-busy="true" aria-label={t("common.loading")}>
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="h-20 animate-pulse rounded-card bg-gray-200/70" />
+        <StitchLoader />
+        {[0, 1].map((i) => (
+          <div key={i} className="h-20 animate-pulse rounded-card bg-gray-200/60" />
         ))}
       </div>
     );
@@ -175,5 +180,18 @@ export function Empty({ text, icon = "list" }: { text: string; icon?: IconName }
       </span>
       <p className="text-lg text-muted">{text}</p>
     </div>
+  );
+}
+
+/** Needle and thread: the stitch line runs while something loads. Light SVG, no images. */
+export function StitchLoader() {
+  return (
+    <svg viewBox="0 0 160 40" className="mx-auto h-10 w-40" aria-hidden="true">
+      <path d="M4 26 Q 40 6, 80 22 T 132 20" fill="none" stroke="var(--color-brand)" strokeWidth="3" strokeLinecap="round" strokeDasharray="8 6" className="stitch-run" />
+      <g className="needle-bob">
+        <path d="M130 22 L156 6" stroke="var(--color-muted)" strokeWidth="3" strokeLinecap="round" />
+        <ellipse cx="152" cy="8.5" rx="2.6" ry="1.2" transform="rotate(-32 152 8.5)" fill="none" stroke="white" strokeWidth="1.2" />
+      </g>
+    </svg>
   );
 }

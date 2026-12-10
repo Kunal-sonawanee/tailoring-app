@@ -1,5 +1,6 @@
 // Pop-up for choosing clothes. "add": pick all the clothes of an order at once, with how many of each
 // (tap a picture = +1). "change": tap one picture to change one cloth's type.
+// The shop's own cloth names (Settings, up to 3) are tiles of their own, already named.
 // Phones: slides up from the bottom. Tablets and laptops: a dialog in the middle.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -8,15 +9,28 @@ import { GarmentArt } from "./DesignArt";
 import { Icon } from "./icons";
 import { PrimaryButton } from "./ui";
 
-export type GarmentPick = { garment: string; count: number };
+/** `name`: set for one of the shop's own clothes (garment "custom"). */
+export type GarmentPick = { garment: string; count: number; name?: string };
+
+/** One tile: a built-in cloth, or the shop's own named cloth. */
+type Tile = { id: string; garment: string; name?: string };
 
 export function GarmentSheet({
   mode,
   current,
+  currentName,
+  keys,
+  customNames = [],
   onDone,
   onClose,
 }: {
   mode: "add" | "change";
+  /** In "change" mode: the cloth's custom name now, if any. */
+  currentName?: string | null;
+  /** The clothes this shop shows (Settings → Clothes). */
+  keys: readonly string[];
+  /** The shop's own cloth names. */
+  customNames?: readonly string[];
   /** In "change" mode: the cloth's type now. */
   current?: string;
   onDone: (picks: GarmentPick[]) => void;
@@ -24,16 +38,25 @@ export function GarmentSheet({
 }) {
   const { t } = useTranslation();
   const [counts, setCounts] = useState<Record<string, number>>({});
+  // Built-in clothes, then the shop's own names, then plain "Custom" (type any name) last.
+  const tiles: Tile[] = [
+    ...GARMENTS.filter((g) => g.key !== "custom" && (keys.includes(g.key) || g.key === current)).map((g) => ({ id: g.key, garment: g.key })),
+    ...customNames.map((name) => ({ id: `custom:${name}`, garment: "custom", name })),
+    { id: "custom", garment: "custom" },
+  ];
+  // In "change" mode: which tile is the cloth now (a shop name, or plain Custom with any other name).
+  const curName = current === "custom" ? customNames.find((n) => n.toLowerCase() === (currentName ?? "").trim().toLowerCase()) : undefined;
+  const isCurrent = (x: Tile) => x.garment === current && x.name === curName;
   const total = Object.values(counts).reduce((a, b) => a + b, 0);
   const bump = (key: string, by: number) => setCounts((c) => ({ ...c, [key]: Math.max(0, Math.min(99, (c[key] ?? 0) + by)) }));
 
-  function tap(key: string) {
-    if (mode === "change") onDone([{ garment: key, count: 1 }]);
-    else bump(key, 1);
+  function tap(x: Tile) {
+    if (mode === "change") onDone([{ garment: x.garment, count: 1, name: x.name }]);
+    else bump(x.id, 1);
   }
 
   function done() {
-    onDone(GARMENTS.filter((g) => counts[g.key]).map((g) => ({ garment: g.key, count: counts[g.key] })));
+    onDone(tiles.filter((x) => counts[x.id]).map((x) => ({ garment: x.garment, count: counts[x.id], name: x.name })));
   }
 
   return (
@@ -58,32 +81,33 @@ export function GarmentSheet({
           </button>
         </header>
 
-        <div className="grid grid-cols-2 gap-3 overflow-y-auto px-5 pb-4 pt-2 sm:grid-cols-3">
-          {GARMENTS.map((g) => {
-            const n = counts[g.key] ?? 0;
-            const on = mode === "add" ? n > 0 : current === g.key;
+        <div className="grid min-h-0 flex-1 auto-rows-max grid-cols-2 gap-3 overflow-y-auto px-5 pb-4 pt-2 sm:grid-cols-3">
+          {tiles.map((g) => {
+            const n = counts[g.id] ?? 0;
+            const on = mode === "add" ? n > 0 : isCurrent(g);
+            const label = g.name ?? t(`garments.${g.garment}`);
             return (
               <div
-                key={g.key}
+                key={g.id}
                 className={`flex flex-col overflow-hidden rounded-2xl border-2 bg-white transition-colors ${
                   on ? "border-brand bg-brand-soft" : "border-gray-200"
                 }`}
               >
-                <button type="button" onClick={() => tap(g.key)} className="flex min-h-28 flex-col items-center justify-center gap-1 p-2">
-                  <GarmentArt garment={g.key} />
+                <button type="button" onClick={() => tap(g)} className="flex min-h-28 flex-col items-center justify-center gap-1 p-2">
+                  <GarmentArt garment={g.garment} size={84} />
                   <span className={`text-lg leading-tight ${on ? "font-semibold text-brand-dark" : ""}`}>
                     {mode === "change" && on ? "✓ " : ""}
-                    {t(`garments.${g.key}`)}
+                    {label}
                   </span>
                 </button>
                 {mode === "add" && (
                   <div className="flex items-center justify-between border-t border-gray-200 bg-white/70">
                     <button
                       type="button"
-                      onClick={() => bump(g.key, -1)}
+                      onClick={() => bump(g.id, -1)}
                       disabled={!n}
                       className="h-12 w-14 text-2xl font-bold text-brand disabled:text-gray-300"
-                      aria-label={`${t(`garments.${g.key}`)} -1`}
+                      aria-label={`${label} -1`}
                     >
                       −
                     </button>
@@ -92,9 +116,9 @@ export function GarmentSheet({
                     </span>
                     <button
                       type="button"
-                      onClick={() => bump(g.key, 1)}
+                      onClick={() => bump(g.id, 1)}
                       className="h-12 w-14 text-2xl font-bold text-brand"
-                      aria-label={`${t(`garments.${g.key}`)} +1`}
+                      aria-label={`${label} +1`}
                     >
                       +
                     </button>

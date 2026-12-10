@@ -1,0 +1,1 @@
+ALTER TABLE `shops` ADD `custom_garments` text;

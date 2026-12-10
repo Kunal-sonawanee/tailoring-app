@@ -27,7 +27,9 @@
       "bucket_name": "kantex-tailor-photos"
     }
   ],
-  "observability": {
+  // Hourly job: shop backups to R2 (a few shops per run), photo trash older than 30 days, expired sessions.
+  "triggers": { "crons": ["17 * * * *"] },
+    "observability": {
     // We log only route + error name, never request bodies.
     "enabled": true
   }

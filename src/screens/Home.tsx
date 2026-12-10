@@ -1,9 +1,10 @@
-// Home answers "what needs attention now": bell, two big buttons, range chips, six counts,
+// Home answers "what needs attention now": bell, one big "New order" button (the main job), six counts
+// with a small date-range button in the corner (Today / This week / This month / own dates),
 // search, and open orders with the late ones first (spec: "Dashboard").
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { Dashboard, DashboardCards, OrderListItem } from "../../shared/schemas";
-import { RANGES, type Range } from "../../shared/dates";
+import { MAX_RANGE_DAYS, type Dashboard, type DashboardCards, type DashboardRange, type OrderListItem } from "../../shared/schemas";
+import { RANGES, addDays, daysBetween, formatDate, isValidDate, rangeIST, todayIST } from "../../shared/dates";
 import { TRIAL_BANNER_DAYS } from "../../shared/plan";
 import { formatMoney } from "../../shared/money";
 import { Empty, Page, Pending } from "../components/Page";
@@ -26,13 +27,37 @@ const CARD_STYLE: Record<keyof DashboardCards, { tile: string; dot: string; icon
 };
 const CARD_ORDER: (keyof DashboardCards)[] = ["overdue", "dueToday", "inProgress", "ready", "delivered", "balance"];
 
+/** The range the tailor last chose, kept on this phone. */
+type RangePick = { range: DashboardRange; from?: string; to?: string };
+const RANGE_KEY = "home.range";
+function loadRange(): RangePick {
+  try {
+    const v = JSON.parse(localStorage.getItem(RANGE_KEY) ?? "null") as RangePick | null;
+    if (v && (RANGES as readonly string[]).includes(v.range)) return { range: v.range };
+    if (v?.range === "custom" && isValidDate(v.from ?? "") && isValidDate(v.to ?? "")) return v;
+  } catch {
+    /* ignore */
+  }
+  return { range: "week" };
+}
+
 export function Home() {
   const { t } = useTranslation();
   const { me } = useMe();
-  const [range, setRange] = useState<Range>("week");
+  const [pick, setPick] = useState<RangePick>(loadRange);
+  const [rangeOpen, setRangeOpen] = useState(false);
   const [q, setQ] = useState("");
   const query = useDebounced(q.trim());
-  const params = new URLSearchParams({ range, ...(query ? { q: query } : {}) });
+  const params = new URLSearchParams({
+    range: pick.range,
+    ...(pick.range === "custom" ? { from: pick.from!, to: pick.to! } : {}),
+    ...(query ? { q: query } : {}),
+  });
+  function choose(p: RangePick) {
+    setPick(p);
+    setRangeOpen(false);
+    localStorage.setItem(RANGE_KEY, JSON.stringify(p));
+  }
   const { data, error, reload } = useApi<Dashboard>(`/dashboard?${params}`);
   const bell = useApi<OrderListItem[]>("/notifications");
   const [bellOpen, setBellOpen] = useState(false);
@@ -73,40 +98,48 @@ export function Home() {
             {t("home.trialLeft", { n: me.access.daysLeft })}
           </p>
         )}
-        <div className="grid grid-cols-2 gap-3 md:max-w-xl">
+        {/* The main job: taking an order. One big button; New customer is the small one beside it. */}
+        <div className="flex gap-3 md:max-w-xl">
           <button
             onClick={() => navigate("/orders/new")}
-            className="flex h-16 items-center justify-center gap-2 rounded-2xl bg-white text-2xl font-bold text-brand shadow-lg hover:bg-brand-soft"
+            className="seam seam-gold flex min-h-20 flex-[3] items-center gap-3 rounded-card bg-white px-4 text-left text-brand shadow-xl hover:bg-brand-soft"
           >
-            {t("home.newOrder")}
+            <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-brand text-white shadow-lift">
+              <Icon name="plus" size={28} />
+            </span>
+            <span className="min-w-0">
+              <span className="block text-2xl font-bold leading-tight">{t("home.newOrderBig")}</span>
+              <span className="block text-sm text-muted">{t("home.newOrderSub")}</span>
+            </span>
           </button>
           <button
             onClick={() => navigate("/customers/new")}
-            className="flex h-16 items-center justify-center gap-2 rounded-2xl border-2 border-white/60 text-2xl font-bold text-white hover:bg-white/10"
+            className="flex min-h-20 flex-1 flex-col items-center justify-center gap-0.5 rounded-2xl border-2 border-white/50 px-2 text-white hover:bg-white/10"
           >
-            {t("home.newCustomer")}
+            <Icon name="users" />
+            <span className="text-base font-semibold leading-tight">{t("home.newCustomerShort")}</span>
           </button>
         </div>
       </div>
+      {/* The edge of the header is a measuring tape. */}
+      <div className="tape relative" aria-hidden="true" />
     </header>
   );
 
   return (
     <Page title={me.shop.name} hero={hero}>
-      <div className="flex gap-1 rounded-2xl bg-gray-200/60 p-1 md:max-w-md" role="radiogroup">
-        {RANGES.map((r) => (
-          <button
-            key={r}
-            role="radio"
-            aria-checked={range === r}
-            onClick={() => setRange(r)}
-            className={`h-12 flex-1 rounded-xl text-lg transition-colors ${
-              range === r ? "bg-white font-semibold text-brand shadow-card" : "text-muted hover:text-ink"
-            }`}
-          >
-            {t(`home.range.${r}`)}
-          </button>
-        ))}
+      <div className="-mb-1 flex items-center justify-between gap-2">
+        <h2 className="text-xl font-semibold tracking-tight">{t("home.summary")}</h2>
+        <button
+          type="button"
+          onClick={() => setRangeOpen(true)}
+          className="flex h-12 items-center gap-1.5 rounded-full border border-gray-200 bg-white px-3 text-base font-medium text-ink shadow-card hover:bg-brand-soft"
+          aria-haspopup="dialog"
+        >
+          <Icon name="calendar" size={18} className="text-brand" />
+          {pick.range === "custom" ? `${formatDate(pick.from!).slice(0, 5)} – ${formatDate(pick.to!).slice(0, 5)}` : t(`home.range.${pick.range}`)}
+          <span aria-hidden="true" className="text-muted">▾</span>
+        </button>
       </div>
 
       {data ? <Cards cards={data.cards} /> : <Pending error={error} onRetry={reload} />}
@@ -129,6 +162,7 @@ export function Home() {
           <Empty text={t("orders.empty")} />
         ))}
 
+      {rangeOpen && <RangeSheet pick={pick} onPick={choose} onClose={() => setRangeOpen(false)} />}
       {bellOpen && <BellSheet list={bell.data} onClose={() => setBellOpen(false)} onChanged={refresh} />}
     </Page>
   );
@@ -153,6 +187,70 @@ function Cards({ cards }: { cards: DashboardCards }) {
           </div>
         );
       })}
+    </div>
+  );
+}
+
+/** Today / This week / This month, or the tailor's own two dates. */
+function RangeSheet({ pick, onPick, onClose }: { pick: RangePick; onPick: (p: RangePick) => void; onClose: () => void }) {
+  const { t } = useTranslation();
+  const today = todayIST();
+  const [from, setFrom] = useState(pick.from ?? addDays(today, -6));
+  const [to, setTo] = useState(pick.to ?? today);
+  const span = isValidDate(from) && isValidDate(to) ? daysBetween(from, to) : -1;
+  const ok = span >= 0 && span < MAX_RANGE_DAYS;
+  const row = (on: boolean) =>
+    `flex min-h-14 w-full items-center justify-between gap-2 rounded-xl border-2 px-4 text-left text-lg transition-colors ${
+      on ? "border-brand bg-brand-soft font-semibold text-brand-dark" : "border-gray-200 bg-white hover:bg-gray-50"
+    }`;
+  const dateBox = "h-14 w-full rounded-xl border-2 border-gray-200 bg-white px-3 text-lg outline-none focus:border-brand";
+  return (
+    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40 backdrop-blur-sm md:items-center md:p-6" onClick={onClose} role="dialog" aria-modal="true" aria-label={t("home.rangeTitle")}>
+      <section
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92dvh] w-full max-w-md flex-col gap-3 overflow-y-auto rounded-t-3xl bg-page p-5 pb-[max(1.25rem,env(safe-area-inset-bottom))] shadow-2xl md:rounded-3xl"
+      >
+        <div className="flex items-center justify-between">
+          <h2 className="text-xl font-semibold">{t("home.rangeTitle")}</h2>
+          <button onClick={onClose} className="flex h-12 w-12 items-center justify-center rounded-full hover:bg-gray-200" aria-label={t("common.close")}>
+            <Icon name="x" />
+          </button>
+        </div>
+        {RANGES.map((r) => {
+          const [a, b] = rangeIST(r, today);
+          return (
+            <button key={r} type="button" className={row(pick.range === r)} onClick={() => onPick({ range: r })}>
+              <span>
+                {pick.range === r ? "✓ " : ""}
+                {t(`home.range.${r}`)}
+              </span>
+              <span className="text-base font-normal text-muted">{a === b ? formatDate(a) : `${formatDate(a).slice(0, 5)} – ${formatDate(b).slice(0, 5)}`}</span>
+            </button>
+          );
+        })}
+        <fieldset className={`flex flex-col gap-3 rounded-xl border-2 p-4 ${pick.range === "custom" ? "border-brand bg-brand-soft/40" : "border-gray-200 bg-white"}`}>
+          <legend className="px-1 text-lg font-semibold">{t("home.range.custom")}</legend>
+          <div className="grid grid-cols-2 gap-3">
+            <label className="block">
+              <span className="mb-1 block text-base text-muted">{t("home.from")}</span>
+              <input type="date" value={from} max={to || undefined} onChange={(e) => setFrom(e.target.value)} className={dateBox} />
+            </label>
+            <label className="block">
+              <span className="mb-1 block text-base text-muted">{t("home.to")}</span>
+              <input type="date" value={to} min={from || undefined} onChange={(e) => setTo(e.target.value)} className={dateBox} />
+            </label>
+          </div>
+          {!ok && <p className="text-base text-red-700">{t("home.rangeBad")}</p>}
+          <button
+            type="button"
+            disabled={!ok}
+            onClick={() => onPick({ range: "custom", from, to })}
+            className="h-14 rounded-xl bg-brand text-lg font-semibold text-white shadow-lift disabled:opacity-50"
+          >
+            {t("home.apply")}
+          </button>
+        </fieldset>
+      </section>
     </div>
   );
 }

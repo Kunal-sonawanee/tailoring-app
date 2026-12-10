@@ -54,6 +54,7 @@ describe("parseMeasure", () => {
   it("reads what tailors write", () => {
     expect(parseMeasure("14")).toBe(14);
     expect(parseMeasure("14.5")).toBe(14.5);
+    expect(parseMeasure("14,5")).toBe(14.5);
     expect(parseMeasure("14½")).toBe(14.5);
     expect(parseMeasure("14 1/2")).toBe(14.5);
     expect(parseMeasure("14 3/4")).toBe(14.75);

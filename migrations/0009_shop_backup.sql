@@ -1,0 +1,1 @@
+ALTER TABLE `shops` ADD `last_backup_at` text;

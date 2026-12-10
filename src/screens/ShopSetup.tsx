@@ -1,4 +1,4 @@
-// Onboarding screen 2 of 3 (skippable): logo, address, language, unit, "Use payments?".
+// Onboarding screen 2 of 3 (skippable): clothes you stitch, logo, address, language, unit, "Use payments?".
 // Screen 3 (first customer) arrives with the customer form on Day 2.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -6,6 +6,7 @@ import { api, errorText } from "../api";
 import type { Me, ShopPatch } from "../../shared/schemas";
 import { Choice, Field, FormError, LinkButton, PrimaryButton, Screen } from "../components/ui";
 import { LogoPicker } from "../components/LogoPicker";
+import { GarmentChooser } from "../components/GarmentChooser";
 import i18n from "../i18n";
 
 export function ShopSetup({ shop: initial, onDone }: { shop: Me["shop"]; onDone: () => void }) {
@@ -15,6 +16,7 @@ export function ShopSetup({ shop: initial, onDone }: { shop: Me["shop"]; onDone:
   const [language, setLanguage] = useState<"mr" | "en">(shop.language === "en" ? "en" : "mr");
   const [unit, setUnit] = useState(shop.unit);
   const [payments, setPayments] = useState(shop.usesPayments ? "yes" : "no");
+  const [garments, setGarments] = useState<string[]>(shop.garments);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -27,7 +29,7 @@ export function ShopSetup({ shop: initial, onDone }: { shop: Me["shop"]; onDone:
     setBusy(true);
     setErr(null);
     try {
-      const body: ShopPatch = { address, language, unit, usesPayments: payments === "yes" };
+      const body: ShopPatch = { address, language, unit, usesPayments: payments === "yes", garments };
       await api("PATCH", "/shop", body);
       onDone();
     } catch (e) {
@@ -39,6 +41,11 @@ export function ShopSetup({ shop: initial, onDone }: { shop: Me["shop"]; onDone:
 
   return (
     <Screen title={t("setup.title")}>
+      {/* First, because it decides what the order form shows. */}
+      <fieldset className="flex flex-col gap-1.5">
+        <legend className="mb-1.5 text-lg font-medium">{t("clothes.question")}</legend>
+        <GarmentChooser value={garments} onChange={setGarments} />
+      </fieldset>
       <LogoPicker shop={shop} onChanged={setShop} />
       <Field label={t("setup.address")} value={address} onChange={(e) => setAddress(e.target.value)} />
       <Choice

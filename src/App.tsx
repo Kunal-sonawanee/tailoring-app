@@ -18,10 +18,22 @@ import { OrderPage } from "./screens/OrderPage";
 import { EditOrder, NewOrder } from "./screens/OrderForm";
 import { Invoice } from "./screens/Invoice";
 import { Settings } from "./screens/Settings";
+import { StaffPage } from "./screens/StaffPage";
+import { ConfirmHost } from "./components/Confirm";
+import { clearDraft } from "./orderDraft";
 
 type Gate = "loading" | "login" | "signup" | "setup" | "in";
 
 export function App() {
+  return (
+    <>
+      <Gates />
+      <ConfirmHost />
+    </>
+  );
+}
+
+function Gates() {
   const { t } = useTranslation();
   const [gate, setGate] = useState<Gate>("loading");
   const [me, setMe] = useState<Me | null>(null);
@@ -52,6 +64,7 @@ export function App() {
         logout: async () => {
           await api("POST", "/auth/logout").catch(() => {});
           clearApiCache();
+          clearDraft(); // a half-typed order (customer names) doesn't stay on a phone after logout
           setMe(null);
           setGate("login");
           navigate("/", { replace: true });
@@ -106,5 +119,6 @@ function Routes() {
     );
   }
   if (match("/settings", path)) return <Settings />;
+  if (match("/staff", path)) return <StaffPage />;
   return <Home />;
 }

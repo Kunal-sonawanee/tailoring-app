@@ -3,10 +3,21 @@ import { and, eq } from "drizzle-orm";
 import { shops, users, type ShopRow } from "../db/schema";
 import { MAX_PHOTO_BYTES, shopPatchSchema, type Me } from "../../shared/schemas";
 import { planState } from "../../shared/plan";
+import { shopGarments } from "../../shared/garments";
 import { readJson } from "../validate";
 import type { AppEnv } from "../types";
+import { trashObject } from "../trash";
 
 export const meRoutes = new Hono<AppEnv>();
+
+function parseList(json: string | null): string[] | null {
+  try {
+    const v = json ? JSON.parse(json) : null;
+    return Array.isArray(v) ? v : null;
+  } catch {
+    return null;
+  }
+}
 
 function toMeShop(shop: ShopRow): Me["shop"] {
   return {
@@ -20,9 +31,12 @@ function toMeShop(shop: ShopRow): Me["shop"] {
     language: shop.language,
     unit: shop.unit,
     usesPayments: shop.usesPayments === 1,
+    garments: shopGarments(parseList(shop.garments)),
+    customGarments: parseList(shop.customGarments) ?? [],
     plan: shop.plan,
     trialEndsAt: shop.trialEndsAt,
     paidUntil: shop.paidUntil,
+    lastBackupAt: shop.lastBackupAt,
   };
 }
 
@@ -49,8 +63,10 @@ meRoutes.patch("/shop", async (c) => {
   if (c.var.auth.role !== "owner") return c.json({ error: "not_found" }, 404);
   const input = await readJson(c, shopPatchSchema);
   if (!input.ok) return input.res;
-  const { usesPayments, address, ...rest } = input.data;
+  const { usesPayments, address, garments, customGarments, ...rest } = input.data;
   const changes: Partial<ShopRow> = { ...rest };
+  if (garments !== undefined) changes.garments = JSON.stringify(shopGarments(garments));
+  if (customGarments !== undefined) changes.customGarments = JSON.stringify(customGarments);
   if (usesPayments !== undefined) changes.usesPayments = usesPayments ? 1 : 0;
   if (address !== undefined) changes.address = address || null;
 
@@ -74,14 +90,14 @@ meRoutes.put("/shop/logo", async (c) => {
   const key = `shops/${shopId}/logo/${crypto.randomUUID()}.jpg`;
   await c.env.PHOTOS.put(key, bytes, { httpMetadata: { contentType: "image/jpeg" } });
   const [shop] = await c.var.db.update(shops).set({ logoKey: key }).where(eq(shops.id, shopId)).returning();
-  if (c.var.shop.logoKey) await c.env.PHOTOS.delete(c.var.shop.logoKey);
+  if (c.var.shop.logoKey) await trashObject(c.env.PHOTOS, c.var.shop.logoKey, { logo: "1" });
   return c.json(toMeShop(shop));
 });
 
 meRoutes.delete("/shop/logo", async (c) => {
   if (c.var.auth.role !== "owner") return c.json({ error: "not_found" }, 404);
   const [shop] = await c.var.db.update(shops).set({ logoKey: null }).where(eq(shops.id, c.var.auth.shopId)).returning();
-  if (c.var.shop.logoKey) await c.env.PHOTOS.delete(c.var.shop.logoKey);
+  if (c.var.shop.logoKey) await trashObject(c.env.PHOTOS, c.var.shop.logoKey, { logo: "1" });
   return c.json(toMeShop(shop));
 });
 

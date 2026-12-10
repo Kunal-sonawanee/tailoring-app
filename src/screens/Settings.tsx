@@ -1,15 +1,19 @@
-// Shop settings: logo, language, unit, payments on/off, staff names, log out. Each tap saves at once.
+// Shop settings: logo, clothes you stitch, language, unit, payments on/off, staff (own screen), log out.
+// Each tap saves at once.
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { ShopPatch, Staff } from "../../shared/schemas";
+import { GarmentChooser } from "../components/GarmentChooser";
+import { navigate } from "../router";
 import { api, errorText } from "../api";
 import { Page } from "../components/Page";
-import { Card, Choice, Field, FormError, OutlineButton } from "../components/ui";
+import { Card, Choice, FormError, OutlineButton } from "../components/ui";
 import { Icon } from "../components/icons";
 import { useMe } from "../me";
 import { LogoPicker } from "../components/LogoPicker";
-import { useApi, clearApiCache } from "../useApi";
+import { useApi } from "../useApi";
 import i18n from "../i18n";
+import { whenText } from "../auditText";
 
 export function Settings() {
   const { t } = useTranslation();
@@ -38,6 +42,17 @@ export function Settings() {
           </div>
         )}
       </Card>
+      {me.user.role === "owner" && (
+        <Card title={t("clothes.title")}>
+          <GarmentChooser
+            value={me.shop.garments}
+            onChange={(garments) => patch({ garments })}
+            detailed
+            customNames={me.shop.customGarments}
+            onCustomNames={(customGarments) => patch({ customGarments })}
+          />
+        </Card>
+      )}
       <Card>
         <div className="flex flex-col gap-5">
           <Choice
@@ -69,8 +84,13 @@ export function Settings() {
           />
         </div>
       </Card>
-      {me.user.role === "owner" && <StaffCard />}
+      {me.user.role === "owner" && <StaffLink />}
       <FormError text={err} />
+      {/* Peace of mind: the shop's data is copied safely every day. */}
+      <p className="flex items-center gap-2 rounded-xl bg-green-50 px-4 py-3 text-base text-green-900">
+        <Icon name="check" size={20} className="shrink-0" />
+        {me.shop.lastBackupAt ? t("settings.backedUp", { when: whenText(t, me.shop.lastBackupAt) }) : t("settings.backupSoon")}
+      </p>
       <OutlineButton onClick={logout}>
         <Icon name="logout" />
         {t("home.logout")}
@@ -79,76 +99,25 @@ export function Settings() {
   );
 }
 
-/** Names of the people who stitch, so each garment can be tagged with who is doing it. */
-function StaffCard() {
+/** Staff and their work live on their own screen. */
+function StaffLink() {
   const { t } = useTranslation();
-  const { data, reload } = useApi<Staff[]>("/staff");
-  const [name, setName] = useState("");
-  const [err, setErr] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
-  const active = (data ?? []).filter((s) => s.active);
-
-  async function run(fn: () => Promise<unknown>) {
-    setErr(null);
-    setBusy(true);
-    try {
-      await fn();
-      clearApiCache();
-      await reload();
-    } catch (e) {
-      setErr(t(...errorText(e)));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  const add = () =>
-    name.trim() &&
-    run(async () => {
-      await api("POST", "/staff", { name: name.trim() });
-      setName("");
-    });
-  const remove = (s: Staff) =>
-    window.confirm(t("staff.confirmRemove", { name: s.name })) && run(() => api("PATCH", `/staff/${s.id}`, { active: false }));
-
+  const { data } = useApi<Staff[]>("/staff");
+  const n = (data ?? []).filter((s) => s.active).length;
   return (
-    <Card title={t("staff.title")}>
-      <p className="mb-3 text-base text-muted">{t("staff.hint")}</p>
-      {active.length > 0 && (
-        <ul className="mb-3 flex flex-col divide-y divide-gray-100">
-          {active.map((s) => (
-            <li key={s.id} className="flex min-h-12 items-center justify-between gap-2">
-              <span className="flex items-center gap-2 text-lg">
-                <Icon name="users" size={20} />
-                {s.name}
-              </span>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => remove(s)}
-                className="flex h-12 items-center gap-1 px-2 text-lg text-red-700"
-              >
-                <Icon name="trash" size={18} />
-                {t("staff.remove")}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void add();
-        }}
-      >
-        <Field label={t("staff.name")} placeholder={t("staff.namePlaceholder")} maxLength={40} value={name} onChange={(e) => setName(e.target.value)} />
-        <OutlineButton type="submit" disabled={busy || !name.trim()} className="border-brand text-brand">
-          <Icon name="plus" />
-          {t("staff.add")}
-        </OutlineButton>
-      </form>
-      <FormError text={err} />
-    </Card>
+    <button
+      type="button"
+      onClick={() => navigate("/staff")}
+      className="flex min-h-16 items-center gap-3 rounded-card border border-gray-200/70 bg-white p-4 text-left shadow-card hover:bg-gray-50"
+    >
+      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-gold-soft text-amber-900">
+        <Icon name="users" />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-xl font-semibold">{t("staff.title")}</span>
+        <span className="block text-base text-muted">{data ? t("staff.countLine", { count: n }) : t("staff.hintShort")}</span>
+      </span>
+      <Icon name="forward" className="text-gray-400" />
+    </button>
   );
 }

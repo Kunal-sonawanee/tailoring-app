@@ -37,6 +37,7 @@ npm run db:migrate:local  # apply migrations to the local D1
 7. **UI:** 360 px first, touch targets ≥ 48 px, body 16 px, key numbers ≥ 20 px, colour always with a word, one main action per screen.
 8. **Privacy:** no analytics or third-party scripts; logs carry only method, route and error name.
 9. Boring, simple code that one person can maintain.
+10. **Never lose data:** never hard-delete R2 objects (use `trashObject` in `worker/trash.ts`). Every order write that edits existing data checks `baseUpdatedAt`. New tables with `shop_id` go into `BACKUP_TABLES` (`shared/restore.ts`). Recovery: `docs/DATA-SAFETY.md`.
 
 ## How we work
 Follow the spec's build plan, one day at a time. After each day: `npm test`, `npm run build`, add a short note to `docs/CHANGELOG.md`, then stop and summarise what to test on the phone.

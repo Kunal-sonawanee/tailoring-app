@@ -1,9 +1,10 @@
-// Photo bits shared by the order form and the order page: an "add photo" button and thumbnails.
-import { useState } from "react";
+// Photo bits shared by the order form and the order page: an "add photo" button, thumbnails, and a full-screen
+// viewer (opens inside the app, so Back/Close returns to the order instead of leaving a stray browser tab).
+import { useEffect, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Icon } from "./icons";
 
-export type PendingPhoto = { blob: Blob; url: string; kind: "fabric" | "sketch" };
+export type PendingPhoto = { blob: Blob; url: string; kind: "fabric" | "sketch"; /** set for a drawing of one design option ("own" design) */ designKey?: string };
 
 /** Opens the camera or gallery. Shows "wait" while the photo is being shrunk. */
 export function AddPhotoButton({ label, onFile }: { label: string; onFile: (f: File) => Promise<void> }) {
@@ -35,17 +36,19 @@ export function AddPhotoButton({ label, onFile }: { label: string; onFile: (f: F
   );
 }
 
-/** Square thumbnails with a remove (×) button each. */
+/** Square thumbnails with a remove (×) button each. A tap opens the photo full screen. */
 export function Thumbs({ items, onRemove }: { items: { key: string; src: string; alt: string }[]; onRemove: (key: string) => void }) {
   const { t } = useTranslation();
+  const [open, setOpen] = useState<{ src: string; alt: string } | null>(null);
   if (!items.length) return null;
   return (
     <div className="grid grid-cols-3 gap-3">
+      {open && <PhotoViewer src={open.src} title={open.alt} onClose={() => setOpen(null)} />}
       {items.map((p) => (
         <div key={p.key} className="relative">
-          <a href={p.src} target="_blank" rel="noopener">
+          <button type="button" onClick={() => setOpen(p)} className="block w-full" aria-label={p.alt}>
             <img src={p.src} alt={p.alt} loading="lazy" className="aspect-square w-full rounded-lg border border-gray-200 bg-gray-100 object-cover" />
-          </a>
+          </button>
           <button
             type="button"
             onClick={() => onRemove(p.key)}
@@ -56,6 +59,31 @@ export function Thumbs({ items, onRemove }: { items: { key: string; src: string;
           </button>
         </div>
       ))}
+    </div>
+  );
+}
+
+/** A photo full screen on a dark background, with a Close button and optional actions (e.g. Draw again, Delete). */
+export function PhotoViewer({ src, title, onClose, actions }: { src: string; title: string; onClose: () => void; actions?: ReactNode }) {
+  const { t } = useTranslation();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-50 flex flex-col bg-black/95">
+      <div className="flex items-center gap-2 px-3 py-2 text-white">
+        <p className="min-w-0 flex-1 truncate text-lg font-semibold">{title}</p>
+        <button type="button" onClick={onClose} className="flex h-12 items-center gap-1 rounded-xl px-3 text-lg hover:bg-white/10" aria-label={t("photo.close")}>
+          <Icon name="x" />
+          {t("photo.close")}
+        </button>
+      </div>
+      <button type="button" onClick={onClose} className="flex min-h-0 flex-1 items-center justify-center p-3" aria-label={t("photo.close")}>
+        <img src={src} alt={title} className="max-h-full max-w-full rounded-lg bg-white object-contain" onClick={(e) => e.stopPropagation()} />
+      </button>
+      {actions && <div className="flex gap-3 p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))]">{actions}</div>}
     </div>
   );
 }

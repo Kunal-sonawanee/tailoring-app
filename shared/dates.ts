@@ -18,10 +18,19 @@ export function daysBetween(from: string, to: string): number {
 }
 
 export function isValidDate(s: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(s) && new Date(`${s}T00:00:00Z`).toISOString().startsWith(s);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().startsWith(s);
 }
 
 /** YYYY-MM-DD (or an ISO timestamp, shown as its IST date) → dd/mm/yyyy */
+/** An ISO time → "4:30" and whether it is pm, in India time (for history lines). */
+export function timeIST(iso: string): { hm: string; pm: boolean } {
+  const d = new Date(Date.parse(iso) + IST_OFFSET_MS);
+  const h = d.getUTCHours();
+  return { hm: `${h % 12 || 12}:${String(d.getUTCMinutes()).padStart(2, "0")}`, pm: h >= 12 };
+}
+
 export function formatDate(value: string): string {
   const ymd = value.length === 10 ? value : todayIST(new Date(value));
   const [y, m, d] = ymd.split("-");

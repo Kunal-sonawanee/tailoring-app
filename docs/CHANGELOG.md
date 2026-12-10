@@ -52,3 +52,48 @@
 - **Item numbers:** each garment gets a letter (A, B, … Z, AA) given by the server and never changed; shown as 1001A, 1001B on the order page, form and bill. Old orders get letters in order.
 - **Search:** customers by name, mobile (any 3+ digits; +91 / 0 ignored) or order number; orders by `1001` or `1001B`.
 - 92 tests.
+
+## 10 Dec 2026: Kunal's feedback: faster order form, required fields, bill picture/PDF, clothes setting, staff work
+- **Own design in one tap:** the "Draw own" tile opens the drawing pad straight away. On Done the design is named by itself ("Meena – Front neck (own)", cut to 40 letters, name dropped first), and can be renamed or drawn again.
+- **Required fields:** each cloth has must-fill measurements (marked *; blouse: length, shoulder, chest, waist; kurti adds hip; salwar: length, waist; pant adds seat; shirt: length, shoulder, chest, sleeve; custom: its name + at least one number). Due date (today or later on a new order) and Total (when payments are on) are required. Each cloth card shows "Complete" or "N to fill"; Save lists what is missing and jumps to it. Phones get a fixed Save bar with "N things left". Form steps are numbered 1–4 with ticks. Checked in the app only (the API still accepts old-style orders).
+- **Calendar** for the due date (the +3/+7/+10 chips are gone); each day shows how many clothes are already due (`GET /due-load?month=`).
+- **In-app pop-ups** replace every browser confirm, with rules: no edits on a cancelled order (API returns 409 too); a warning before editing a delivered one; cancelling shows any advance to return; removing a cloth says which measurements/photos go with it; changing a cloth type warns that its design is cleared; leaving the form or the drawing pad with unsaved work asks first; removing a staff member shows their unfinished pieces.
+- **Bill:** "Send bill on WhatsApp" shares a bill picture through the phone's share sheet (fallback: saves it and opens the chat); "Download PDF" (one-page PDF written in the browser, `src/pdf.ts`); Print and "send as text" stay. No new dependencies.
+- **Clothes you stitch** (migration `0006_shop_garments`: `shops.garments`): Ladies / Gents / Both on the setup screen, plus cloth-by-cloth switches in Settings. Only those show in the clothes pop-up, 3D view and customer measurement tabs; Custom is always there.
+- **Home:** big "New order" button; date range moved to a small button in the corner, with Today / This week / This month / own dates (`range=custom&from=&to=`, up to a year; remembered on the phone).
+- **Customers:** list shows order count and business (₹, cancelled left out); customer page shows Orders · Business · Due.
+- **Staff screen** (`/staff`, from Settings): per person in pieces: in work, late, stitched & waiting, delivered, done this month, total; plus clothes not given to anyone. "See orders" opens Orders filtered to that person (`GET /staff/work`).
+- Fixed: an impossible date like `2026-13-01` crashed date checks. 102 tests.
+- **Own cloth names** (migration `0007_shop_custom_garments`: `shops.custom_garments`): Settings → Clothes you stitch → "Your own clothes": up to 3 names (e.g. Frock, Lehenga), no repeats. Each shows as its own ready-named tile in the clothes pop-up (a custom garment with that name, so its measurements save per name) and as a tab on the customer page. Plain "Custom" stays. Fixed: with many clothes the pop-up squeezed the tiles and hid the − / + counters. 103 tests.
+
+## 10 Dec 2026: editable bill, own designs shown in their design tile
+- **Bill can be edited** (Bill → Edit): a price per cloth (qty × rate), the cloth's name as printed, extra charges (quick chips: fall-pico, lining, padding, urgent, alteration; or any name), discount, advance and a note. Live totals. Without per-cloth prices there is one total for everything. Saving (`PUT /orders/:id/bill`) stores `orders.bill` (JSON) and sets the order's total and advance from it. If the order's total is changed later in the order form, the per-cloth prices are cleared and the new total is kept. Cancelled orders can't be edited. The bill picture, PDF and text message show Rate / Amount columns, subtotal, discount and the note.
+- The Bill button now shows on every order when payments are on, even before a total is entered.
+- **Own design drawings** are tied to their design option (`order_photos.design_key`). The drawing shows inside the design tile (order form and order page) instead of in the Sketch list. A tap opens it full screen with "Draw again" and "Delete". Drawing again replaces the old picture, so it doesn't use another photo slot.
+- All photo thumbnails now open full screen inside the app instead of a new browser tab.
+- Migration `0008_bill_and_design_sketch` (applied locally). **Before deploying, the remote DB needs `0006`, `0007` and `0008`.** 111 tests.
+
+## 10 Dec 2026: data safety, security, faster measurements, tailoring look
+- **No lost work:** the new-order form is copied to the phone on every change; after a crash, a closed tab or a phone call, New order offers "Continue" (photos excluded). Cleared on save, "Start new", leaving on purpose, and logout.
+- **One order per Save:** the app makes the order id up front (`orderCreateSchema.id`). A repeated or retried Save returns the same order (200), never a second one.
+- **No silent overwrite:** order edits and bill saves carry `baseUpdatedAt`. If the order changed in between, the server answers 409 `edited_elsewhere` and the app says so. The check is also in the UPDATE itself.
+- **Photo trash:** deleted photos and logos move to `trash/` in R2 for 30 days (`worker/trash.ts`).
+- **Backups:** an hourly cron (`worker/backup.ts`) copies up to 5 shops per run that weren't copied in 20 h to `backups/<shop>/<date>.json.gz`, kept 30 days. It also empties old trash and deletes expired sessions. Restore with `scripts/restore-backup.mjs` (upserts). Guide: `docs/DATA-SAFETY.md`. Migration `0009_shop_backup` (`shops.last_backup_at`).
+- **Security:** a strict Content-Security-Policy and other headers for pages (`public/_headers`) and API (`hono/secure-headers`). Writes from another site are refused (Origin / Sec-Fetch-Site → 403). Bodies are limited to 128 KB (photos: their own limit).
+- **Measurements:** the keyboard's Next/OK jumps to the next box with its old number selected; the last box shows Done and closes the keyboard. "14,5" reads as 14.5.
+- **Tailoring look (CSS only):** measuring-tape strip under top bars and the Home header, stitched seams inside cards, a gold-stitched New order button, a faint cotton-weave background, tape progress for "Measured 4/9", a needle-and-thread loader, a stitched tick on finished steps, filled measurement boxes tinted, and buttons that press in. Respects "reduce motion".
+- 121 tests. Remote needs migrations `0006`–`0009` before deploying.
+
+## 10 Dec 2026: history (audit log) and PC backups
+- **History:** new `audit_log` table (migration `0010`) records old → new values for order created, edited (money, due date, notes, clothes added or removed, quantity, stitcher, design, each measurement), status, bill, photos, WhatsApp, customer name/phone/notes, saved measurements, and staff. Shown as a collapsed "History" section on the order and customer pages (`GET /orders/:id/history`, `GET /customers/:id/history`). Only ever added to; included in backups.
+- **PC backups:** admin routes `backup-status`, `backup-now`, `objects` and `object` (admin secret only; backups, photos and trash only). `scripts/pull-backup.mjs` makes fresh backups, downloads only new files, checks each backup opens, and writes `LAST-RUN.txt`. It refuses to save inside the repo. Optional `--full-sql`. Setup and a daily Windows task are in `docs/DATA-SAFETY.md`.
+- Settings shows the shop "Your data is backed up safely. Last copy: …".
+- 132 tests. Remote needs migrations `0006`–`0010`.
+
+## 10 Dec 2026 — Cloth pictures
+- Six AI-made cloth pictures (blouse, kurti, salwar, pant, shirt, custom) in `public/garments/*.webp`, 320 px, 4–11 KB each, background made pure white so they blend into any tile (`mix-blend-multiply`).
+- Used by `GarmentArt` everywhere a cloth shows: clothes picker, Settings / first setup (Ladies / Gents / Both tiles pair two pictures), order form cloth cards, order page cloth cards, 3D figure picker. The drawing pad still traces the line drawing (`outline`); if a picture fails to load, the line drawing shows.
+
+## 10 Dec 2026 — Orders calendar
+- Orders screen has **List / Calendar** buttons (the choice is remembered on the phone). Calendar = one month by due date: each day shows how many orders are due; red = late (past day, not ready yet), green ✓ = all ready or delivered. Tap a day → its orders below (page scrolls to them). Search, status and stitcher filters still apply.
+- API: `GET /orders?month=YYYY-MM` (sorted by due date; bad month → 400). 133 tests.

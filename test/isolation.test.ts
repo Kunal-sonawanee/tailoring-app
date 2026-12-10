@@ -32,6 +32,11 @@ describe("tenancy", () => {
       ["GET", "/staff"],
       ["POST", "/staff"],
       ["PATCH", "/staff/x"],
+      ["GET", "/staff/work"],
+      ["PUT", "/orders/x/bill"],
+      ["GET", "/due-load?month=2026-12"],
+      ["GET", "/orders/x/history"],
+      ["GET", "/customers/x/history"],
     ]) {
       expect((await api(method, path, { body: method === "GET" ? undefined : {} })).status).toBe(401);
     }
@@ -106,6 +111,9 @@ describe("another shop's records answer 404 and stay unchanged", () => {
       ["GET", `/photos/${photo.id}`],
       ["DELETE", `/photos/${photo.id}`],
       ["POST", "/orders", { customerId: cust.id, items: [item()], dueDate: "2026-12-20" }],
+      ["GET", `/orders/${order.id}/history`],
+      ["GET", `/customers/${cust.id}/history`],
+      ["PUT", `/customers/${cust.id}/measurements`, { garment: "blouse", measurements: { length: 1 } }],
     ];
     for (const [method, path, body] of tries) {
       expect((await api(method, path, { cookie: b.cookie, body })).status, `${method} ${path}`).toBe(404);
@@ -157,5 +165,21 @@ describe("staff stay inside their shop", () => {
 
     const after = (await (await api("GET", "/staff", { cookie: a.cookie })).json()) as { name: string; active: boolean }[];
     expect(after).toEqual([{ id: ramesh.id, name: "Ramesh", active: true }]);
+  });
+});
+
+describe("work counts, due load and customer totals stay inside their shop", () => {
+  it("another shop's orders never show in our counts", async () => {
+    const a = await newShop("Shop A");
+    const b = await newShop("Shop B");
+    const ca = await newCustomer(a.cookie);
+    const ramesh = (await (await api("POST", "/staff", { cookie: a.cookie, body: { name: "Ramesh" } })).json()) as { id: string };
+    await newOrder(a.cookie, ca.id, { staffId: ramesh.id, quantity: 2, dueDate: "2026-12-20", totalAmount: 900 });
+
+    expect(await (await api("GET", "/staff/work", { cookie: b.cookie })).json()).toEqual([]);
+    expect(await (await api("GET", "/due-load?month=2026-12", { cookie: b.cookie })).json()).toEqual({});
+    const cb = await newCustomer(b.cookie, "Meena Patil");
+    const rows = (await (await api("GET", "/customers", { cookie: b.cookie })).json()) as { id: string; orderCount: number }[];
+    expect(rows).toEqual([expect.objectContaining({ id: cb.id, orderCount: 0, business: 0 })]);
   });
 });

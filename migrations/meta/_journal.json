@@ -43,6 +43,41 @@
       "when": 1796837380492,
       "tag": "0005_garment_measurements",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "6",
+      "when": 1796898858186,
+      "tag": "0006_shop_garments",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "6",
+      "when": 1796900272692,
+      "tag": "0007_shop_custom_garments",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "6",
+      "when": 1796900735286,
+      "tag": "0008_bill_and_design_sketch",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796923060126,
+      "tag": "0009_shop_backup",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "6",
+      "when": 1796924851732,
+      "tag": "0010_audit_log",
+      "breakpoints": true
     }
   ]
 }

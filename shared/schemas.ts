@@ -2,9 +2,10 @@
 import { z } from "zod";
 import { normalizePhone, toLatinDigits } from "./phone";
 import type { Plan } from "./plan";
-import { ALL_FIELDS, GARMENT_KEYS, MAX_CUSTOM_TEXT, garmentByKey, garmentOfKey, type Measurements } from "./garments";
+import { ALL_FIELDS, GARMENT_KEYS, MAX_CUSTOM_TEXT, MAX_SHOP_CUSTOM, garmentByKey, garmentOfKey, type Measurements } from "./garments";
 import { STATUSES, WA_STAGES, type Status } from "./orders";
 import { isValidDate, type Range } from "./dates";
+import { MAX_BILL_LINES, MAX_BILL_TEXT, type Bill } from "./bill";
 
 const phone = z
   .string()
@@ -31,6 +32,17 @@ export const shopPatchSchema = z
     language: z.enum(["mr", "en"]), // hi comes in v2
     unit: z.enum(["in", "cm"]),
     usesPayments: z.boolean(),
+    /** Clothes shown when taking orders. "custom" is always added. */
+    garments: z
+      .array(z.enum(GARMENT_KEYS))
+      .min(1)
+      .max(GARMENT_KEYS.length)
+      .refine((l) => l.some((k) => k !== "custom"), "garment"),
+    /** The shop's own cloth names ("Frock"), shown as ready tiles when taking an order. No repeats. */
+    customGarments: z
+      .array(z.string().trim().min(1).max(MAX_CUSTOM_TEXT))
+      .max(MAX_SHOP_CUSTOM)
+      .refine((l) => new Set(l.map((n) => n.toLowerCase())).size === l.length, "duplicate"),
   })
   .partial();
 export type ShopPatch = z.input<typeof shopPatchSchema>;
@@ -106,7 +118,12 @@ const items = z
   .max(10)
   .refine((all) => new Set(all.map((i) => i.id)).size === all.length, { message: "duplicate_id" });
 
+/** "Changed on another phone since you opened it": the updatedAt the form started from. */
+const baseUpdatedAt = z.string().max(40).optional();
+
 export const orderCreateSchema = z.object({
+  /** Made by the app when the form opens, so a Save sent twice (slow network, double tap) makes one order. */
+  id: z.uuid().optional(),
   customerId: z.string().min(1),
   items,
   /** Ignored: measurements are always saved to the customer (per garment). Kept so old app versions still work. */
@@ -121,7 +138,8 @@ export type OrderCreate = z.input<typeof orderCreateSchema>;
 /** Edit: `items` replaces the whole list (keep ids to keep their photos). */
 export const orderPatchSchema = z
   .object({ items, saveToMaster: z.boolean(), notes, dueDate, totalAmount: rupees, advanceAmount: rupees }) // saveToMaster: ignored
-  .partial();
+  .partial()
+  .extend({ baseUpdatedAt });
 export type OrderPatch = z.input<typeof orderPatchSchema>;
 
 // ---- Staff ----
@@ -132,6 +150,34 @@ export type StaffCreate = z.input<typeof staffCreateSchema>;
 export const staffPatchSchema = z.object({ name: staffName, active: z.boolean() }).partial();
 export type StaffPatch = z.input<typeof staffPatchSchema>;
 export type Staff = { id: string; name: string; active: boolean };
+
+// ---- Bill (edited by the tailor) ----
+
+const billRupees = z.number().int().min(0).max(10_000_000);
+export const billSchema = z
+  .object({
+    baseUpdatedAt,
+    lines: z
+      .array(
+        z.object({
+          id: z.string().min(1).max(60),
+          itemId: z.string().max(40).nullable(),
+          text: z.string().trim().max(MAX_BILL_TEXT).nullable(),
+          qty: z.number().int().min(1).max(99),
+          rate: billRupees.nullable(),
+        }),
+      )
+      .min(1)
+      .max(MAX_BILL_LINES),
+    discount: billRupees,
+    note: z.string().trim().max(200).nullable(),
+    /** The total when no line has a rate. */
+    subtotal: billRupees.nullable(),
+    advance: billRupees.nullable(),
+  })
+  // An extra charge needs words.
+  .refine((b) => b.lines.every((l) => l.itemId || l.text), { message: "required", path: ["lines"] });
+export type BillInput = z.input<typeof billSchema>;
 
 export const statusSchema = z.object({ status: z.enum(STATUSES) });
 export const whatsappSchema = z.object({ stage: z.enum(WA_STAGES) });
@@ -148,6 +194,9 @@ export const MAX_PHOTO_BYTES = 400 * 1024;
 // ---- Response types ----
 
 export type CustomerListItem = { id: string; name: string; phone: string };
+
+/** A row in the customer list: with how many orders and how much business (cancelled orders left out). */
+export type CustomerRow = CustomerListItem & { orderCount: number; business: number };
 
 /** What a list needs to name the garments: "Blouse, Kurti ×2", and who is stitching each. */
 export type ItemSummary = { garment: string; name: string | null; quantity: number; staffName: string | null };
@@ -177,7 +226,34 @@ export type DashboardCards = {
   balance: number | null;
 };
 
-export type Dashboard = { range: Range; from: string; to: string; cards: DashboardCards; orders: OrderListItem[] };
+/** "custom" comes with from/to (YYYY-MM-DD, IST, both included). */
+export type DashboardRange = Range | "custom";
+/** Longest custom range on Home. */
+export const MAX_RANGE_DAYS = 366;
+
+export type Dashboard = { range: DashboardRange; from: string; to: string; cards: DashboardCards; orders: OrderListItem[] };
+
+/** Due date picker: pieces (garments × quantity) still to stitch, per due date. */
+export type DueLoad = Record<string, number>;
+
+/**
+ * One person's work, counted in pieces (a garment ×2 = 2). Cancelled orders don't count.
+ * `staffId` null = garments nobody is tagged on.
+ */
+export type StaffWork = {
+  staffId: string | null;
+  /** Received or Stitching */
+  working: number;
+  /** Of `working`, past the due date */
+  late: number;
+  /** Stitched, waiting for the customer */
+  ready: number;
+  delivered: number;
+  /** Stitched (marked Ready) this calendar month, IST */
+  doneThisMonth: number;
+  /** Everything ever tagged */
+  total: number;
+};
 
 export type CustomerDetail = CustomerListItem & {
   notes: string | null;
@@ -189,7 +265,8 @@ export type CustomerDetail = CustomerListItem & {
   orders: OrderListItem[];
 };
 
-export type Photo = { id: string; kind: PhotoKind; itemId: string | null };
+/** `designKey`: a drawn own design, shown in that design option's tile (e.g. "front_neck"). */
+export type Photo = { id: string; kind: PhotoKind; itemId: string | null; designKey: string | null };
 
 export type OrderItem = {
   id: string;
@@ -220,6 +297,10 @@ export type OrderDetail = {
   waReceivedAt: string | null;
   waReadyAt: string | null;
   createdAt: string;
+  /** Changes on every save; sent back as baseUpdatedAt so an edit can't silently overwrite another phone's. */
+  updatedAt: string;
+  /** The bill as the tailor last saved it, or null (made from the order; see currentBill in shared/bill.ts). */
+  bill: Bill | null;
   customer: CustomerListItem;
   photos: Photo[];
 };
@@ -237,9 +318,15 @@ export type Me = {
     address: string | null;
     /** URL of the shop's logo, or null. Changes whenever a new logo is uploaded. */
     logoUrl: string | null;
+    /** When this shop's data was last copied to the backup store (null: not yet). */
+    lastBackupAt: string | null;
     language: Language;
     unit: "in" | "cm";
     usesPayments: boolean;
+    /** Clothes shown when taking orders (always includes "custom"). */
+    garments: string[];
+    /** The shop's own cloth names (up to 3), e.g. ["Frock", "Lehenga"]. */
+    customGarments: string[];
     plan: Plan;
     trialEndsAt: string;
     paidUntil: string | null;

@@ -1,6 +1,6 @@
-// One design option (e.g. Front neck) as a grid of pictures, plus "Own": the tailor types a name
-// and can draw it. Options without pictures (yes/no) are two big chips.
-import { useState } from "react";
+// One design option (e.g. Front neck) as a grid of pictures, plus "Own". One tap on "Own" opens the
+// drawing pad; when the drawing is done the design gets a name by itself (ownDesignName in garmentText.ts), which the
+// tailor may change later. Options without pictures (yes/no) are two big chips.
 import { useTranslation } from "react-i18next";
 import { MAX_CUSTOM_TEXT, type DesignOption } from "../../shared/garments";
 import { DesignArt } from "./DesignArt";
@@ -11,17 +11,22 @@ export function DesignPicker({
   option,
   value,
   onChange,
-  onDraw,
+  onOwn,
+  ownImage,
+  onView,
 }: {
   option: DesignOption;
   value: string | undefined;
   onChange: (v: string | undefined) => void;
-  /** Opens the drawing pad for this garment. */
-  onDraw?: () => void;
+  /** Opens the drawing pad for this option; the form names the design when the drawing is done. Without it (3D view) there is no "Own" tile. */
+  onOwn?: () => void;
+  /** The drawing for this option, if one was made: shown in the "Own" tile instead of the pen. */
+  ownImage?: string;
+  /** Opens the drawing full screen (tap on the "Own" tile once it has a drawing). */
+  onView?: () => void;
 }) {
   const { t } = useTranslation();
   const isOwn = value !== undefined && !option.values.includes(value);
-  const [ownOpen, setOwnOpen] = useState(isOwn);
 
   if (!option.art) {
     return (
@@ -50,10 +55,7 @@ export function DesignPicker({
               key={v}
               type="button"
               aria-pressed={on}
-              onClick={() => {
-                setOwnOpen(false);
-                onChange(on ? undefined : v);
-              }}
+              onClick={() => onChange(on ? undefined : v)}
               className={tile(on)}
             >
               <DesignArt art={option.art} value={v} />
@@ -64,36 +66,53 @@ export function DesignPicker({
             </button>
           );
         })}
+        {/* One tap: straight to the drawing pad. With a drawing: the tile shows it, a tap opens it big. */}
+        {onOwn && (
         <button
           type="button"
-          aria-pressed={isOwn || ownOpen}
-          onClick={() => setOwnOpen(true)}
-          className={tile(isOwn || ownOpen)}
+          aria-pressed={isOwn}
+          onClick={isOwn && ownImage && onView ? onView : onOwn}
+          className={tile(isOwn)}
         >
-          <span className="flex h-16 w-16 items-center justify-center">
-            <Icon name="edit" size={30} />
+          {isOwn && ownImage ? (
+            <span className="relative h-16 w-16">
+              <img src={ownImage} alt="" className="h-16 w-16 rounded-lg border border-brand/30 bg-white object-cover" />
+              <span className="absolute -bottom-1 -right-1 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white shadow">
+                <Icon name="search" size={14} />
+              </span>
+            </span>
+          ) : (
+            <span className="flex h-16 w-16 items-center justify-center text-brand">
+              <Icon name="pen" size={30} />
+            </span>
+          )}
+          <span className="text-sm font-medium leading-tight">
+            {isOwn ? "✓ " : ""}
+            {t("orders.ownDesign")}
           </span>
-          <span className="text-sm leading-tight">{t("orders.ownDesign")}</span>
         </button>
+        )}
       </div>
-      {ownOpen && (
+      {isOwn && (
         <div className="mt-2 flex gap-2">
-          <input
-            autoFocus={!isOwn}
-            value={isOwn ? value : ""}
-            maxLength={MAX_CUSTOM_TEXT}
-            placeholder={t("orders.ownDesignPlaceholder")}
-            onChange={(e) => onChange(e.target.value.trim() ? e.target.value : undefined)}
-            className="h-12 min-w-0 flex-1 rounded-xl border-2 border-gray-200 bg-white px-3 text-lg outline-none focus:border-brand focus:ring-4 focus:ring-brand/10"
-          />
-          {onDraw && (
+          <label className="flex h-12 min-w-0 flex-1 items-center gap-2 rounded-xl border-2 border-gray-200 bg-white px-3 focus-within:border-brand focus-within:ring-4 focus-within:ring-brand/10">
+            <Icon name="edit" size={18} className="shrink-0 text-muted" />
+            <input
+              value={value}
+              maxLength={MAX_CUSTOM_TEXT}
+              aria-label={t("orders.ownDesignPlaceholder")}
+              onChange={(e) => onChange(e.target.value.trim() ? e.target.value : undefined)}
+              className="h-full min-w-0 flex-1 bg-transparent text-lg outline-none"
+            />
+          </label>
+          {onOwn && (
             <button
               type="button"
-              onClick={onDraw}
+              onClick={onOwn}
               className="flex h-12 items-center gap-1 rounded-xl border-2 border-brand px-3 text-lg font-medium text-brand"
             >
               <Icon name="pen" size={18} />
-              {t("orders.draw")}
+              {t("orders.drawAgain")}
             </button>
           )}
         </div>

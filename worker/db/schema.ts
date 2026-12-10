@@ -8,10 +8,13 @@ export const shops = sqliteTable("shops", {
   ownerName: text("owner_name").notNull(),
   phone: text("phone").notNull(),
   address: text("address"),
+  lastBackupAt: text("last_backup_at"), // when the nightly job last copied this shop to R2 (worker/backup.ts)
   logoKey: text("logo_key"), // R2 key of the shop's logo (JPEG); a new upload gets a new key
   language: text("language", { enum: ["mr", "en", "hi"] }).notNull().default("mr"),
   unit: text("unit", { enum: ["in", "cm"] }).notNull().default("in"),
   usesPayments: integer("uses_payments").notNull().default(1),
+  garments: text("garments"), // JSON ["blouse","kurti"…]: clothes shown when taking orders; null = all
+  customGarments: text("custom_garments"), // JSON ["Frock","Lehenga"]: the shop's own cloth names (up to 3)
   nextOrderNo: integer("next_order_no").notNull().default(1001),
   plan: text("plan", { enum: ["trial", "active", "locked"] }).notNull().default("trial"),
   trialEndsAt: text("trial_ends_at").notNull(),
@@ -92,6 +95,7 @@ export const orders = sqliteTable(
     assignedUserId: text("assigned_user_id").references(() => users.id), // v2
     totalAmount: integer("total_amount"),
     advanceAmount: integer("advance_amount"),
+    bill: text("bill"), // JSON Bill (shared/bill.ts) once the tailor edits the bill; null = made from the order
     waReceivedAt: text("wa_received_at"),
     waReadyAt: text("wa_ready_at"),
     readyAt: text("ready_at"),
@@ -111,6 +115,7 @@ export const orderPhotos = sqliteTable("order_photos", {
   orderId: text("order_id").notNull().references(() => orders.id),
   itemId: text("item_id"), // which garment in orders.items; null = the whole order
   kind: text("kind", { enum: ["fabric", "sketch", "reference"] }).notNull(),
+  designKey: text("design_key"), // a drawn "own" design: which option it shows (e.g. front_neck); one per option
   r2Key: text("r2_key").notNull(),
   bytes: integer("bytes").notNull(),
   createdAt: text("created_at").notNull(),
@@ -120,3 +125,19 @@ export type ShopRow = typeof shops.$inferSelect;
 export type UserRow = typeof users.$inferSelect;
 export type StaffRow = typeof staff.$inferSelect;
 export type OrderRow = typeof orders.$inferSelect;
+
+// History of important changes (shared/audit.ts). Only ever added to; never edited by the app.
+export const auditLog = sqliteTable(
+  "audit_log",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id").notNull().references(() => shops.id),
+    entity: text("entity", { enum: ["order", "customer", "staff"] }).notNull(),
+    entityId: text("entity_id").notNull(),
+    action: text("action").notNull(),
+    changes: text("changes").notNull().default("[]"), // JSON AuditChange[]
+    userId: text("user_id"),
+    at: text("at").notNull(),
+  },
+  (t) => [index("idx_audit_shop_entity").on(t.shopId, t.entity, t.entityId, t.at)],
+);

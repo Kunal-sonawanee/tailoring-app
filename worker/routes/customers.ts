@@ -8,6 +8,7 @@ import {
   putMeasurementsSchema,
   type CustomerDetail,
   type CustomerListItem,
+  type CustomerRow,
 } from "../../shared/schemas";
 import { toLatinDigits } from "../../shared/phone";
 import { garmentOfKey, type Measurements } from "../../shared/garments";
@@ -15,6 +16,8 @@ import { readJson } from "../validate";
 import { isUniqueError } from "../db/errors";
 import { listOrders } from "./orders";
 import type { AppEnv } from "../types";
+import { audit, history } from "../audit";
+import { diffMeasurements, type AuditChange } from "../../shared/audit";
 
 export const customerRoutes = new Hono<AppEnv>();
 
@@ -67,12 +70,22 @@ customerRoutes.get("/", async (c) => {
     );
   }
   const rows = await c.var.db
-    .select({ id: customers.id, name: customers.name, phone: customers.phone })
+    .select({
+      id: customers.id,
+      name: customers.name,
+      phone: customers.phone,
+      // Cancelled orders don't count. Business = the orders' totals (whole rupees).
+      // Written out in full: inside a one-table select, Drizzle leaves column names unqualified.
+      orderCount: sql<number>`(SELECT COUNT(*) FROM orders o WHERE o.customer_id = customers.id
+        AND o.shop_id = ${shopId} AND o.status != 'cancelled')`,
+      business: sql<number>`(SELECT COALESCE(SUM(o.total_amount), 0) FROM orders o WHERE o.customer_id = customers.id
+        AND o.shop_id = ${shopId} AND o.status != 'cancelled')`,
+    })
     .from(customers)
     .where(and(eq(customers.shopId, shopId), match.length ? or(...match) : undefined))
     .orderBy(asc(sql`lower(${customers.name})`))
     .limit(50);
-  return c.json<CustomerListItem[]>(rows);
+  return c.json<CustomerRow[]>(rows);
 });
 
 customerRoutes.post("/", async (c) => {
@@ -92,6 +105,7 @@ customerRoutes.post("/", async (c) => {
     if (isUniqueError(e)) return c.json({ error: "phone_taken" }, 409);
     throw e;
   }
+  await audit(c, { entity: "customer", entityId: row.id, action: "created" });
   return c.json<CustomerListItem>({ id: row.id, name: row.name, phone: row.phone }, 201);
 });
 
@@ -115,6 +129,18 @@ customerRoutes.get("/:id", async (c) => {
   });
 });
 
+// History of this customer: name/phone changes and saved measurements (newest first).
+customerRoutes.get("/:id/history", async (c) => {
+  const id = c.req.param("id");
+  const [row] = await c.var.db
+    .select({ id: customers.id })
+    .from(customers)
+    .where(and(eq(customers.id, id), eq(customers.shopId, c.var.auth.shopId)))
+    .limit(1);
+  if (!row) return c.json({ error: "not_found" }, 404);
+  return c.json(await history(c, "customer", id));
+});
+
 customerRoutes.patch("/:id", async (c) => {
   const input = await readJson(c, customerPatchSchema);
   if (!input.ok) return input.res;
@@ -122,10 +148,15 @@ customerRoutes.patch("/:id", async (c) => {
   const changes = { ...rest, ...(notes !== undefined ? { notes: notes || null } : {}) };
   const where = and(eq(customers.id, c.req.param("id")), eq(customers.shopId, c.var.auth.shopId));
   try {
-    const [row] = Object.keys(changes).length
-      ? await c.var.db.update(customers).set(changes).where(where).returning()
-      : await c.var.db.select().from(customers).where(where).limit(1);
+    const [old] = await c.var.db.select().from(customers).where(where).limit(1);
+    if (!old) return c.json({ error: "not_found" }, 404);
+    const [row] = Object.keys(changes).length ? await c.var.db.update(customers).set(changes).where(where).returning() : [old];
     if (!row) return c.json({ error: "not_found" }, 404);
+    const diff: AuditChange[] = [];
+    if (old.name !== row.name) diff.push({ k: "name", from: old.name, to: row.name });
+    if (old.phone !== row.phone) diff.push({ k: "phone", from: old.phone, to: row.phone });
+    if ((old.notes ?? null) !== (row.notes ?? null)) diff.push({ k: "notes", from: old.notes, to: row.notes });
+    await audit(c, { entity: "customer", entityId: row.id, action: "edited", changes: diff });
     return c.json<CustomerListItem>({ id: row.id, name: row.name, phone: row.phone });
   } catch (e) {
     if (isUniqueError(e)) return c.json({ error: "phone_taken" }, 409);
@@ -152,6 +183,12 @@ customerRoutes.put("/:id/measurements", async (c) => {
     return c.json({ measurements, measurementsUpdatedAt: now });
   }
   if (!garmentOfKey(garment)) return c.json({ error: "invalid_input", fields: ["garment"] }, 400);
+  const [old] = await c.var.db
+    .select({ gm: customers.garmentMeasurements })
+    .from(customers)
+    .where(and(eq(customers.id, id), eq(customers.shopId, shopId)))
+    .limit(1);
+  if (!old) return c.json({ error: "not_found" }, 404);
   // json_set with the key as a JSON path segment: replace this garment's whole set in one statement.
   const res = await c.env.DB.prepare(
     `UPDATE customers SET garment_measurements = json_set(coalesce(garment_measurements, '{}'), ?, json(?)),
@@ -161,5 +198,7 @@ customerRoutes.put("/:id/measurements", async (c) => {
     .bind(`$."${garment.replace(/"/g, "")}"`, JSON.stringify(measurements), now, id, shopId)
     .run();
   if (!res.meta.changes) return c.json({ error: "not_found" }, 404);
+  const before = parseGarmentMeasurements(old.gm)[garment] ?? {};
+  await audit(c, { entity: "customer", entityId: id, action: "measurements", changes: diffMeasurements(null, before, measurements, garment) });
   return c.json({ garment, measurements, measurementsUpdatedAt: now });
 });

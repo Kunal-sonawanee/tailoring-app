@@ -223,4 +223,16 @@ describe("order list", () => {
     expect(await list(`?q=${b.phone}`)).toEqual(["Bina"]);
     expect((await api("GET", "/orders?status=lost", { cookie })).status).toBe(400);
   });
+
+  it("lists one month by due date for the calendar", async () => {
+    const { cookie } = await newShop();
+    const c = await newCustomer(cookie);
+    await newOrder(cookie, c.id, { dueDate: "2027-01-20" });
+    await newOrder(cookie, c.id, { dueDate: "2027-01-05" });
+    await newOrder(cookie, c.id, { dueDate: "2027-02-01" });
+    const res = await api("GET", "/orders?month=2027-01", { cookie });
+    expect(((await res.json()) as OrderListItem[]).map((o) => o.dueDate)).toEqual(["2027-01-05", "2027-01-20"]);
+    expect((await api("GET", "/orders?month=2027-13", { cookie })).status).toBe(400);
+    expect((await api("GET", "/orders?month=2027-01%25", { cookie })).status).toBe(400);
+  });
 });

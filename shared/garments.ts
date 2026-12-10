@@ -30,7 +30,17 @@ export type Measurements = Partial<Record<MeasureField, number>>;
 export type DesignOption = { key: string; values: readonly string[]; art?: "neck" | "back" | "sleeve" | "fit" | "bottom" | "collar" | "pocket" | "waistband" };
 /** Body part a garment covers, used by the 3D figure to colour and zoom. */
 export type Area = "top" | "long_top" | "bottom";
-export type Garment = { key: string; area: Area; fields: readonly MeasureField[]; design: readonly DesignOption[] };
+/**
+ * `required`: measurements the order form insists on before saving (the rest are optional).
+ * A custom garment has none listed but needs at least one measurement.
+ */
+export type Garment = {
+  key: string;
+  area: Area;
+  fields: readonly MeasureField[];
+  required: readonly MeasureField[];
+  design: readonly DesignOption[];
+};
 
 const YES_NO = ["yes", "no"] as const;
 const SLEEVE = ["sleeveless", "cap", "short", "elbow", "three_quarter", "full", "puff", "bell"] as const;
@@ -42,6 +52,7 @@ export const GARMENTS: readonly Garment[] = [
     key: "blouse",
     area: "top",
     fields: ["length", "shoulder", "chest", "waist", "sleeve_length", "sleeve_round", "armhole", "front_neck", "back_neck"],
+    required: ["length", "shoulder", "chest", "waist"],
     design: [
       { key: "front_neck", values: FRONT_NECK, art: "neck" },
       { key: "back_neck", values: BACK_NECK, art: "back" },
@@ -54,6 +65,7 @@ export const GARMENTS: readonly Garment[] = [
     key: "kurti",
     area: "long_top",
     fields: ["length", "shoulder", "chest", "waist", "hip", "sleeve_length", "sleeve_round", "armhole", "front_neck"],
+    required: ["length", "shoulder", "chest", "waist", "hip"],
     design: [
       { key: "neck", values: ["round", "v", "u", "square", "boat", "collar", "mandarin", "keyhole"], art: "neck" },
       { key: "back_neck", values: BACK_NECK, art: "back" },
@@ -67,6 +79,7 @@ export const GARMENTS: readonly Garment[] = [
     key: "salwar",
     area: "bottom",
     fields: ["bottom_length", "bottom_waist", "seat", "thigh", "knee", "ankle"],
+    required: ["bottom_length", "bottom_waist"],
     design: [
       { key: "style", values: ["salwar", "churidar", "palazzo", "patiala", "dhoti", "pant"], art: "bottom" },
       { key: "waistband", values: ["nada", "elastic"], art: "waistband" },
@@ -76,6 +89,7 @@ export const GARMENTS: readonly Garment[] = [
     key: "pant",
     area: "bottom",
     fields: ["bottom_length", "bottom_waist", "seat", "thigh", "knee", "ankle", "inseam"],
+    required: ["bottom_length", "bottom_waist", "seat"],
     design: [
       { key: "fit", values: ["regular", "slim", "loose"], art: "bottom" },
       { key: "pleats", values: YES_NO },
@@ -85,6 +99,7 @@ export const GARMENTS: readonly Garment[] = [
     key: "shirt",
     area: "top",
     fields: ["length", "shoulder", "chest", "waist", "sleeve_length", "sleeve_round", "neck_round"],
+    required: ["length", "shoulder", "chest", "sleeve_length"],
     design: [
       { key: "collar", values: ["regular", "mandarin", "button_down"], art: "collar" },
       { key: "sleeve", values: ["half", "full"], art: "sleeve" },
@@ -97,6 +112,7 @@ export const GARMENTS: readonly Garment[] = [
     key: "custom",
     area: "top",
     fields: ALL_FIELDS,
+    required: [],
     design: [
       { key: "front_neck", values: FRONT_NECK, art: "neck" },
       { key: "back_neck", values: BACK_NECK, art: "back" },
@@ -106,6 +122,37 @@ export const GARMENTS: readonly Garment[] = [
 ];
 
 export const GARMENT_KEYS = GARMENTS.map((g) => g.key) as [string, ...string[]];
+
+/** Quick choice at setup: who the shop stitches for. "custom" (own name) is always offered on top. */
+export const GARMENT_GROUPS = {
+  ladies: ["blouse", "kurti", "salwar"],
+  gents: ["shirt", "pant"],
+  both: ["blouse", "kurti", "salwar", "shirt", "pant"],
+} as const;
+export type GarmentGroup = keyof typeof GARMENT_GROUPS;
+
+/** The clothes a shop shows when taking orders. Stored null = all. "custom" is always included. */
+export function shopGarments(stored: readonly string[] | null | undefined): string[] {
+  const on = new Set(stored?.length ? stored : GARMENT_KEYS);
+  on.add("custom");
+  return GARMENT_KEYS.filter((k) => on.has(k));
+}
+
+/** Which quick choice a shop's list matches, or null when it was picked garment by garment. */
+export function groupOf(list: readonly string[]): GarmentGroup | null {
+  const set = list.filter((k) => k !== "custom").sort().join();
+  return (Object.keys(GARMENT_GROUPS) as GarmentGroup[]).find((g) => [...GARMENT_GROUPS[g]].sort().join() === set) ?? null;
+}
+
+/**
+ * What a cloth still needs before the order can be saved: required measurements that are empty, and
+ * `any` when it has no required list (custom) and no measurement at all.
+ */
+export function missingRequired(garment: string, filled: readonly string[]): { fields: MeasureField[]; any: boolean } {
+  const g = garmentByKey(garment);
+  if (!g) return { fields: [], any: false };
+  return { fields: g.required.filter((f) => !filled.includes(f)), any: !g.required.length && !filled.length };
+}
 
 export function garmentByKey(key: string): Garment | undefined {
   return GARMENTS.find((g) => g.key === key);
@@ -124,6 +171,9 @@ export function garmentOfKey(key: string): Garment | undefined {
   return garmentByKey(key.startsWith("custom:") ? "custom" : key);
 }
 
+/** How many of its own cloth names a shop can keep (Settings → Clothes you stitch). */
+export const MAX_SHOP_CUSTOM = 3;
+
 /** Longest custom text (garment name or design value). */
 export const MAX_CUSTOM_TEXT = 40;
 
@@ -137,7 +187,11 @@ export function roundQuarter(n: number): number {
  * Rounded to 0.25.
  */
 export function parseMeasure(raw: string): number | null {
-  const s = raw.trim().replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966));
+  // Marathi digits → 0-9; "14,5" (keyboards with only a comma) → 14.5
+  const s = raw
+    .trim()
+    .replace(/[०-९]/g, (d) => String(d.charCodeAt(0) - 0x0966))
+    .replace(/^(\d+),(\d+)$/, "$1.$2");
   if (!s) return null;
   const frac: Record<string, number> = { "¼": 0.25, "½": 0.5, "¾": 0.75 };
   const m = s.match(/^(\d+(?:\.\d+)?)?\s*(?:([¼½¾])|(\d)\/(\d))?$/);

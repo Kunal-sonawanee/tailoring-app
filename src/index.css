@@ -77,6 +77,137 @@ textarea {
   }
 }
 
+/* ---------- Tailoring look: tape, seams, cloth. CSS only, nothing to download. ---------- */
+
+/* Faint cotton weave on the page background. */
+body {
+  background-color: var(--color-page);
+  background-image:
+    repeating-linear-gradient(0deg, rgb(109 40 217 / 0.018) 0 1px, transparent 1px 4px),
+    repeating-linear-gradient(90deg, rgb(109 40 217 / 0.018) 0 1px, transparent 1px 4px);
+}
+
+/* A measuring tape: gold strip with a tick every 4 px and a longer one every 20 px. */
+.tape {
+  height: 7px;
+  background-color: var(--color-gold);
+  background-image:
+    repeating-linear-gradient(90deg, rgb(29 23 48 / 0.55) 0 1px, transparent 1px 20px),
+    repeating-linear-gradient(90deg, rgb(29 23 48 / 0.3) 0 1px, transparent 1px 4px);
+  background-size: 100% 100%, 100% 55%;
+  background-repeat: no-repeat;
+}
+
+/* Tape used as a progress bar (e.g. "Measured 4/9"): the filled part is the tape. */
+.tape-track {
+  height: 8px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-gray-100);
+}
+.tape-track > .tape {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.4s ease-out;
+}
+
+/* A seam: a dashed stitch line just inside a card's edge. */
+.seam {
+  position: relative;
+}
+.seam::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  border: 1.5px dashed rgb(109 40 217 / 0.13);
+  border-radius: calc(var(--radius-card) - 4px);
+  pointer-events: none;
+}
+.seam-gold::after {
+  border-color: rgb(242 184 75 / 0.75);
+}
+
+/* Press feedback: buttons sink a little under the thumb. */
+button,
+label[role="button"] {
+  transition-property: color, background-color, border-color, box-shadow, transform, opacity;
+  transition-duration: 0.15s;
+}
+button:not(:disabled):active {
+  transform: scale(0.97);
+}
+
+/* Needle and thread loader: the stitch line runs along. */
+@keyframes stitch-run {
+  to {
+    stroke-dashoffset: -28;
+  }
+}
+@keyframes needle-bob {
+  50% {
+    transform: translate(3px, -3px) rotate(-6deg);
+  }
+}
+.stitch-run {
+  animation: stitch-run 0.9s linear infinite;
+}
+.needle-bob {
+  transform-origin: center;
+  transform-box: fill-box;
+  animation: needle-bob 0.9s ease-in-out infinite;
+}
+
+/* A done tick drawn like a stitch (StepBadge, saved states). */
+@keyframes stitch-draw {
+  from {
+    stroke-dashoffset: 24;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+.stitch-draw path {
+  stroke-dasharray: 24;
+  animation: stitch-draw 0.45s ease-out both;
+}
+
+/* A box that just got a number: a short glow. */
+@keyframes filled-pop {
+  0% {
+    box-shadow: 0 0 0 0 rgb(109 40 217 / 0.35);
+  }
+  100% {
+    box-shadow: 0 0 0 8px rgb(109 40 217 / 0);
+  }
+}
+.filled-pop {
+  animation: filled-pop 0.5s ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .stitch-run,
+  .needle-bob,
+  .stitch-draw path,
+  .filled-pop {
+    animation: none;
+  }
+  .stitch-draw path {
+    stroke-dasharray: none;
+  }
+  button:not(:disabled):active {
+    transform: none;
+  }
+}
+
+@media print {
+  body {
+    background-image: none;
+  }
+  .seam::after {
+    display: none;
+  }
+}
+
 /* Printing a bill (src/screens/Invoice.tsx): white paper, only the bill, colours kept. */
 @media print {
   @page {

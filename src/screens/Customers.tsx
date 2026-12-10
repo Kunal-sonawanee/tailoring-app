@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import type { CustomerListItem } from "../../shared/schemas";
+import type { CustomerListItem, CustomerRow } from "../../shared/schemas";
+import { formatMoney } from "../../shared/money";
+import { useMe } from "../me";
 import { formatPhone } from "../../shared/phone";
 import { Empty, Page, Pending } from "../components/Page";
 import { Icon } from "../components/icons";
@@ -54,7 +56,8 @@ export function Avatar({ name, size = 44 }: { name: string; size?: number }) {
 export function CustomerList({ q, onPick, wide = false }: { q: string; onPick: (c: CustomerListItem) => void; wide?: boolean }) {
   const { t } = useTranslation();
   const query = useDebounced(q.trim());
-  const { data, error, reload } = useApi<CustomerListItem[]>(`/customers?q=${encodeURIComponent(query)}`);
+  const { me } = useMe();
+  const { data, error, reload } = useApi<CustomerRow[]>(`/customers?q=${encodeURIComponent(query)}`);
   if (!data) return <Pending error={error} onRetry={reload} />;
   if (!data.length) return <Empty text={query ? t("customers.noMatch") : t("customers.empty")} icon="users" />;
   return (
@@ -71,6 +74,13 @@ export function CustomerList({ q, onPick, wide = false }: { q: string; onPick: (
               <span className="block truncate text-lg font-semibold">{c.name}</span>
               <span className="block text-base text-muted">{formatPhone(c.phone)}</span>
             </span>
+            {/* Low-key numbers: how many orders, and how much business this customer has given. */}
+            {c.orderCount > 0 && (
+              <span className="shrink-0 text-right text-sm leading-tight text-muted">
+                <span className="block">{t("customers.ordersN", { count: c.orderCount })}</span>
+                {me.shop.usesPayments && c.business > 0 && <span className="block font-semibold text-ink">{formatMoney(c.business)}</span>}
+              </span>
+            )}
             <Icon name="forward" size={20} className="text-gray-400" />
           </button>
         </li>
