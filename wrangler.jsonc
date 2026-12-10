@@ -14,9 +14,8 @@
     {
       "binding": "DB",
       "database_name": "kantex-tailor",
-      // Placeholder: local dev works with it. Before the first deploy, run
-      // `wrangler d1 create kantex-tailor` (needs Kunal's yes) and paste the id here.
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // Created 11 Dec 2026. (The November `tailoring-db` is a different, old database: leave it alone.)
+      "database_id": "be1c2665-477c-496e-9a61-832beea7bdd3",
       "migrations_dir": "migrations"
     }
   ],
