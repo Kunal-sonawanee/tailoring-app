@@ -41,6 +41,7 @@ export const sessions = sqliteTable("sessions", {
   userId: text("user_id").notNull().references(() => users.id),
   shopId: text("shop_id").notNull(),
   expiresAt: text("expires_at").notNull(),
+  lastSeenAt: text("last_seen_at"), // when this device last used the app (updated at most every 10 min); admin dashboard
 });
 
 // Karigars / helpers: just a name the owner can tag on a garment. They don't log in (that's v2).
@@ -141,5 +142,22 @@ export const auditLog = sqliteTable(
     userId: text("user_id"),
     at: text("at").notNull(),
   },
-  (t) => [index("idx_audit_shop_entity").on(t.shopId, t.entity, t.entityId, t.at)],
+  (t) => [index("idx_audit_shop_entity").on(t.shopId, t.entity, t.entityId, t.at), index("idx_audit_at").on(t.at)],
+);
+
+/**
+ * Errors, for the admin dashboard: where (API route, app screen, hourly job) and the error's name only, never
+ * request data or messages. shop_id is null when no shop was known. Kept 30 days (hourly job).
+ */
+export const errorLog = sqliteTable(
+  "error_log",
+  {
+    id: text("id").primaryKey(),
+    shopId: text("shop_id"),
+    source: text("source", { enum: ["api", "app", "cron"] }).notNull(),
+    route: text("route").notNull(),
+    name: text("name").notNull(),
+    at: text("at").notNull(),
+  },
+  (t) => [index("idx_error_log_at").on(t.at)],
 );

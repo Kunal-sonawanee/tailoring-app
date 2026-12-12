@@ -141,7 +141,7 @@ describe("backups", () => {
       version: 1,
       shopId: "s",
       takenAt: "",
-      tables: { shops: [{ id: "s", name: "Sai's; DROP TABLE shops" }], users: [], staff: [], customers: [], orders: [], order_photos: [], audit_log: [] },
+      tables: { shops: [{ id: "s", name: "Sai's; DROP TABLE shops" }], users: [], staff: [], customers: [], orders: [], order_photos: [], audit_log: [], error_log: [] },
     };
     expect(restoreStatements(b)[0]).toContain("'Sai''s; DROP TABLE shops'");
     expect(() => restoreStatements({ ...b, tables: { ...b.tables, shops: [{ "id; --": "x" }] } })).toThrow();

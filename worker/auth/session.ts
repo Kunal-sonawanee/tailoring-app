@@ -10,6 +10,7 @@ import type { AppEnv } from "../types";
 export const COOKIE_NAME = "kt_session";
 export const SESSION_DAYS = 30;
 const DAY_MS = 24 * 60 * 60 * 1000;
+const SEEN_EVERY_MS = 10 * 60 * 1000;
 
 function cookieOpts(c: Context<AppEnv>) {
   return {
@@ -60,6 +61,11 @@ export const requireSession = createMiddleware<AppEnv>(async (c, next) => {
   }
   c.set("auth", { userId: row.s.userId, shopId: row.s.shopId, role: row.role, tokenHash });
   c.set("shop", row.shop);
+  // "Last opened the app" for the admin dashboard. At most one write per device every 10 minutes (free tier).
+  const now = Date.now();
+  if (!row.s.lastSeenAt || now - Date.parse(row.s.lastSeenAt) > SEEN_EVERY_MS) {
+    await c.var.db.update(sessions).set({ lastSeenAt: new Date(now).toISOString() }).where(eq(sessions.tokenHash, tokenHash));
+  }
   await next();
 });
 

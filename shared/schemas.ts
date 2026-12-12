@@ -61,6 +61,12 @@ export const adminSetPlanSchema = z.object({
   paidUntil: z.iso.datetime().nullable().optional(),
 });
 
+/** An error on the tailor's phone: the screen (ids taken out) and the error's name. Nothing else. */
+export const clientErrorSchema = z.object({
+  route: z.string().max(100).regex(/^[\w/:.-]*$/),
+  name: z.string().min(1).max(60).regex(/^[\w.$ -]+$/),
+});
+
 // ---- Customers ----
 
 const notes = z.string().trim().max(500).nullable().optional();

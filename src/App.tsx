@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api } from "./api";
 import type { Me } from "../shared/schemas";
@@ -24,7 +24,18 @@ import { clearDraft } from "./orderDraft";
 
 type Gate = "loading" | "login" | "signup" | "setup" | "in";
 
+// Kantex's own dashboard (/#/admin): loaded only when opened, so the tailor's app stays small.
+const AdminApp = lazy(() => import("./admin/AdminApp"));
+
 export function App() {
+  const path = useRoute();
+  if (path === "/admin" || path.startsWith("/admin?")) {
+    return (
+      <Suspense fallback={null}>
+        <AdminApp />
+      </Suspense>
+    );
+  }
   return (
     <>
       <Gates />

@@ -13,6 +13,8 @@ import { orderPhotoRoutes, photoRoutes } from "./routes/photos";
 import { staffRoutes } from "./routes/staff";
 import { planGuard, requireSession } from "./auth/session";
 import { hourly } from "./backup";
+import { logError } from "./errors";
+import { clientErrorRoutes } from "./routes/clientErrors";
 import { MAX_PHOTO_BYTES } from "../shared/schemas";
 import type { AppEnv } from "./types";
 
@@ -64,6 +66,8 @@ app.route("/admin", adminRoutes);
 // Everything else needs a session (tenancy) and respects the read-only lock.
 const isPublic = (path: string) => path.startsWith("/api/auth/") || path.startsWith("/api/admin/");
 app.use("*", (c, next) => (isPublic(c.req.path) ? next() : requireSession(c, next)));
+// Errors from the app on the phone: before the read-only lock, so a locked shop's errors still arrive.
+app.route("/client-error", clientErrorRoutes);
 app.use("*", (c, next) => (isPublic(c.req.path) ? next() : planGuard(c, next)));
 app.route("/", meRoutes);
 app.route("/", dashboardRoutes);
@@ -76,8 +80,9 @@ app.route("/staff", staffRoutes);
 app.notFound((c) => c.json({ error: "not_found" }, 404));
 
 // Never put request data into logs: only the method, route and error name.
-app.onError((err, c) => {
+app.onError(async (err, c) => {
   console.error(`API error on ${c.req.method} ${c.req.routePath}: ${err.name}`);
+  await logError(c.env, { shopId: c.var.auth?.shopId ?? null, source: "api", route: `${c.req.method} ${c.req.routePath}`, name: err.name });
   return c.json({ error: "server_error" }, 500);
 });
 
@@ -86,8 +91,9 @@ export default {
   // Hourly: backups, photo trash, old sessions (worker/backup.ts). Only route + error name are logged.
   async scheduled(_event, env, ctx) {
     ctx.waitUntil(
-      hourly(env).catch((e: Error) => {
+      hourly(env).catch(async (e: Error) => {
         console.error(`Cron error: ${e.name}`);
+        await logError(env, { shopId: null, source: "cron", route: "hourly", name: e.name });
         throw e;
       }),
     );

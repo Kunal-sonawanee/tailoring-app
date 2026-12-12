@@ -38,7 +38,7 @@ What each run does:
 - Opens every backup file to check it is whole.
 - Writes `LAST-RUN.txt` with counts per shop and any problems.
 
-Look at `LAST-RUN.txt` once a week. "the automatic backup is not running" means the hourly cron stopped: check Workers → kantex-tailor → Settings → Triggers.
+Look at `LAST-RUN.txt` once a week. "the automatic backup is not running" means the hourly cron stopped: check Workers → shilai → Settings → Triggers, or the admin dashboard (`/#/admin`).
 
 Add `--full-sql` once a week for a full database export as well (needs `npx wrangler login` on the PC).
 

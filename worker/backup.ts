@@ -2,10 +2,11 @@
 // 1. Backs up shops not copied in the last 20 hours: every row of the shop, gzipped JSON in the private R2
 //    bucket at backups/<shop>/<yyyy-mm-dd>.json.gz. Kept BACKUP_DAYS. Restore: scripts/restore-backup.mjs.
 // 2. Empties the photo trash (worker/trash.ts) of anything older than TRASH_DAYS.
-// 3. Removes expired sessions.
+// 3. Removes expired sessions and errors older than 30 days (worker/errors.ts).
 // D1's own Time Travel (any minute of the last 7 days) is the first way back; these files are the second.
 import { BACKUP_TABLES, type ShopBackup } from "../shared/restore";
 import { TRASH_DAYS, TRASH_PREFIX } from "./trash";
+import { pruneErrors } from "./errors";
 import type { Bindings } from "./types";
 
 export const BACKUP_PREFIX = "backups/";
@@ -61,5 +62,6 @@ export async function hourly(env: Bindings, now = new Date()): Promise<{ backedU
   }
   await deleteOlder(env.PHOTOS, TRASH_PREFIX, now.getTime() - TRASH_DAYS * DAY_MS);
   await env.DB.prepare("DELETE FROM sessions WHERE expires_at < ?").bind(now.toISOString()).run();
+  await pruneErrors(env, now);
   return { backedUp };
 }

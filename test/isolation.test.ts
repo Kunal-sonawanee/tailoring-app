@@ -37,6 +37,7 @@ describe("tenancy", () => {
       ["GET", "/due-load?month=2026-12"],
       ["GET", "/orders/x/history"],
       ["GET", "/customers/x/history"],
+      ["POST", "/client-error"],
     ]) {
       expect((await api(method, path, { body: method === "GET" ? undefined : {} })).status).toBe(401);
     }
@@ -181,5 +182,20 @@ describe("work counts, due load and customer totals stay inside their shop", () 
     const cb = await newCustomer(b.cookie, "Meena Patil");
     const rows = (await (await api("GET", "/customers", { cookie: b.cookie })).json()) as { id: string; orderCount: number }[];
     expect(rows).toEqual([expect.objectContaining({ id: cb.id, orderCount: 0, business: 0 })]);
+  });
+});
+
+describe("error reports stay with their own shop", () => {
+  it("a shop can't put an error on another shop, and never sees the log", async () => {
+    const a = await newShop("Shop A");
+    const b = await newShop("Shop B");
+    const me = (await (await api("GET", "/me", { cookie: a.cookie })).json()) as Me;
+    // B names A's shop in the body: ignored, the error is B's.
+    const res = await api("POST", "/client-error", { cookie: b.cookie, body: { route: "/", name: "IsolationTest", shopId: me.shop.id } });
+    expect(res.status).toBe(204);
+    const row = await env.DB.prepare("SELECT shop_id FROM error_log WHERE name = 'IsolationTest'").first<{ shop_id: string }>();
+    expect(row!.shop_id).not.toBe(me.shop.id);
+    // A shop's session doesn't open the admin dashboard.
+    expect((await api("GET", "/admin/overview", { cookie: a.cookie })).status).toBe(404);
   });
 });

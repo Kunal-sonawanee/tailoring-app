@@ -110,3 +110,9 @@
 - A customer can be saved without a mobile number (label "Mobile (optional)"). Stored as `""`; if typed it must still be a valid 10-digit number, unique within the shop.
 - Migration `0011_customer_phone_optional`: the per-shop unique index on phone now skips `""` (index swap only, no table rebuild — D1 can't rebuild `customers` while orders point at it).
 - No number: Call/WhatsApp buttons hidden on the customer page; WhatsApp messages and bills open WhatsApp's contact picker instead.
+
+## 12 Dec 2026 — Admin dashboard
+- `/#/admin`: Kantex's own dashboard, unlocked with `ADMIN_SECRET` (kept in the tab only). Lazy-loaded; not in the tailor's bundle.
+- Shows health (errors in 24 h, backups, shops active today, orders this week), 30-day activity chart, free-plan usage, and one card per shop: plan and days left, last opened / last change, phones logged in, counts, orders by status, which features they use, backup and errors. Plus recent errors and the latest activity feed.
+- Counts, times and error names only: no customer names, numbers or amounts (tested).
+- New: `error_log` table (server errors, crashes on the tailor's phone via `POST /api/client-error`, hourly-job failures; name + route only, 30 days, max 30 app errors a shop an hour). `sessions.last_seen_at` (written at most every 10 min). Index on `audit_log.at`. Migration `0012_admin_dashboard` (adds only).

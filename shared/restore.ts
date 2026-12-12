@@ -3,7 +3,7 @@
 // the backup stays; the backup's version of each row wins.
 
 /** Parents before children, so foreign keys hold. */
-export const BACKUP_TABLES = ["shops", "users", "staff", "customers", "orders", "order_photos", "audit_log"] as const;
+export const BACKUP_TABLES = ["shops", "users", "staff", "customers", "orders", "order_photos", "audit_log", "error_log"] as const;
 export type BackupTable = (typeof BACKUP_TABLES)[number];
 
 export type ShopBackup = {
