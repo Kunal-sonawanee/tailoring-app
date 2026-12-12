@@ -10,6 +10,13 @@ import { MAX_BILL_LINES, MAX_BILL_TEXT, type Bill } from "./bill";
 const phone = z
   .string()
   .transform((s, ctx) => normalizePhone(s) ?? (ctx.addIssue({ code: "custom", message: "phone" }), z.NEVER));
+/** A customer's mobile may be left empty (saved as ""); if typed, it must be a valid one. */
+const optionalPhone = z
+  .string()
+  .nullable()
+  .transform((s, ctx) =>
+    !s || !s.trim() ? "" : (normalizePhone(s) ?? (ctx.addIssue({ code: "custom", message: "phone" }), z.NEVER)),
+  );
 const pin = z
   .string()
   .transform(toLatinDigits)
@@ -58,7 +65,7 @@ export const adminSetPlanSchema = z.object({
 
 const notes = z.string().trim().max(500).nullable().optional();
 
-export const customerCreateSchema = z.object({ name, phone, notes });
+export const customerCreateSchema = z.object({ name, phone: optionalPhone.optional(), notes });
 export type CustomerCreate = z.input<typeof customerCreateSchema>;
 export const customerPatchSchema = customerCreateSchema.partial();
 
@@ -193,6 +200,7 @@ export const MAX_PHOTO_BYTES = 400 * 1024;
 
 // ---- Response types ----
 
+/** phone "" = no number saved. */
 export type CustomerListItem = { id: string; name: string; phone: string };
 
 /** A row in the customer list: with how many orders and how much business (cancelled orders left out). */

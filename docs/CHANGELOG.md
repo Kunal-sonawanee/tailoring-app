@@ -105,3 +105,8 @@
 ## 11 Dec 2026 — Renamed to Shilai
 - App name the tailor sees: **Shilai** (शिलाई in Marathi): home-screen name, tab title, login heading.
 - Worker renamed `kantex-tailor` → `shilai`: https://shilai.kunal-sonawane.workers.dev. Database and photo bucket keep their internal names (`kantex-tailor`, `kantex-tailor-photos`).
+
+## 12 Dec 2026 — Customer mobile optional
+- A customer can be saved without a mobile number (label "Mobile (optional)"). Stored as `""`; if typed it must still be a valid 10-digit number, unique within the shop.
+- Migration `0011_customer_phone_optional`: the per-shop unique index on phone now skips `""` (index swap only, no table rebuild — D1 can't rebuild `customers` while orders point at it).
+- No number: Call/WhatsApp buttons hidden on the customer page; WhatsApp messages and bills open WhatsApp's contact picker instead.

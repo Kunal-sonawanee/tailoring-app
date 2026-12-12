@@ -1,5 +1,6 @@
 // Drizzle mirror of the spec's "Data model (D1)" SQL. Run `npm run db:generate` after a change.
 // IDs: UUID strings. Timestamps: ISO-8601 UTC. Due dates: YYYY-MM-DD in Asia/Kolkata. Money: whole rupees.
+import { sql } from "drizzle-orm";
 import { sqliteTable, text, integer, index, uniqueIndex } from "drizzle-orm/sqlite-core";
 
 export const shops = sqliteTable("shops", {
@@ -62,7 +63,7 @@ export const customers = sqliteTable(
     id: text("id").primaryKey(),
     shopId: text("shop_id").notNull().references(() => shops.id),
     name: text("name").notNull(),
-    phone: text("phone").notNull(),
+    phone: text("phone").notNull(), // "" = no number saved (optional)
     notes: text("notes"),
     measurements: text("measurements"), // JSON {field: number}: the older single set, kept as a fallback
     // JSON {"blouse": {field: number}, "kurti": {…}, "custom:frock": {…}}: saved measurements per garment type.
@@ -72,7 +73,8 @@ export const customers = sqliteTable(
     createdAt: text("created_at").notNull(),
   },
   (t) => [
-    uniqueIndex("customers_shop_id_phone_unique").on(t.shopId, t.phone),
+    // Unique per shop, but many customers may have no number ("").
+    uniqueIndex("customers_shop_id_phone_unique").on(t.shopId, t.phone).where(sql`${t.phone} <> ''`),
     index("idx_customers_shop_name").on(t.shopId, t.name),
   ],
 );

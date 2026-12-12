@@ -37,8 +37,9 @@ export function waText(t: TFunction, o: WaOrder, stage: WaStage, shop: WaShop): 
   return shop.usesPayments && balance > 0 ? `${text} ${t("wa.balance", { balance: formatMoney(balance) })}` : text;
 }
 
+/** No number saved: WhatsApp opens its contact list so the tailor picks the customer. */
 export function waUrl(phone: string, text: string): string {
-  return `https://wa.me/91${phone}?text=${encodeURIComponent(text)}`;
+  return `https://wa.me/${phone ? `91${phone}` : ""}?text=${encodeURIComponent(text)}`;
 }
 
 /** Opens WhatsApp with the message, then records the tap. Returns when it was recorded (or null). */

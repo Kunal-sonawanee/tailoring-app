@@ -15,7 +15,7 @@ export function normalizePhone(raw: string): string | null {
   return /^[6-9]\d{9}$/.test(d) ? d : null;
 }
 
-/** "9822012345" → "98220 12345" */
+/** "9822012345" → "98220 12345". No number ("") → "". */
 export function formatPhone(phone: string): string {
   return phone.length === 10 ? `${phone.slice(0, 5)} ${phone.slice(5)}` : phone;
 }

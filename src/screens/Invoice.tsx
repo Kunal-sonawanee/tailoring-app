@@ -158,7 +158,7 @@ export function Invoice({ id }: { id: string }) {
           <div>
             <dt className="text-[#625a73]">{t("invoice.customer")}</dt>
             <dd className="text-lg font-semibold">{o.customer.name}</dd>
-            <dd>{formatPhone(o.customer.phone)}</dd>
+            {o.customer.phone && <dd>{formatPhone(o.customer.phone)}</dd>}
           </div>
           <div className="text-right">
             <dt className="text-[#625a73]">{t("invoice.date")}</dt>

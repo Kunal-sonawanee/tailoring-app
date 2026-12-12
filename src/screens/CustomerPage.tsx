@@ -50,11 +50,12 @@ export function CustomerPage({ id }: { id: string }) {
         <Avatar name={c.name} size={64} />
         <div className="min-w-0">
           <p className="truncate text-2xl font-bold tracking-tight">{c.name}</p>
-          <p className="text-xl text-muted">{formatPhone(c.phone)}</p>
+          {c.phone && <p className="text-xl text-muted">{formatPhone(c.phone)}</p>}
         </div>
       </div>
       <CustomerStats customer={c} />
       {c.notes && <p className="rounded-xl bg-gold-soft px-3 py-2 text-lg">{c.notes}</p>}
+      {c.phone && (
       <div className="grid grid-cols-2 gap-3">
         <a href={`tel:+91${c.phone}`} className="flex h-14 items-center justify-center gap-2 rounded-xl border-2 border-gray-200 bg-white text-lg font-medium hover:bg-gray-50">
           <Icon name="phone" />
@@ -70,6 +71,7 @@ export function CustomerPage({ id }: { id: string }) {
           {t("customers.whatsapp")}
         </a>
       </div>
+      )}
 
       <PrimaryButton onClick={() => navigate(`/orders/new?customer=${id}`)}>{t("home.newOrder")}</PrimaryButton>
       </section>

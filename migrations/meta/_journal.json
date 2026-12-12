@@ -78,6 +78,13 @@
       "when": 1796924851732,
       "tag": "0010_audit_log",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "6",
+      "when": 1797068076772,
+      "tag": "0011_customer_phone_optional",
+      "breakpoints": true
     }
   ]
 }

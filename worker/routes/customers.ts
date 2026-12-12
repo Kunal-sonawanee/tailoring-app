@@ -95,7 +95,7 @@ customerRoutes.post("/", async (c) => {
     id: crypto.randomUUID(),
     shopId: c.var.auth.shopId,
     name: input.data.name,
-    phone: input.data.phone,
+    phone: input.data.phone ?? "",
     notes: input.data.notes || null,
     createdAt: new Date().toISOString(),
   };

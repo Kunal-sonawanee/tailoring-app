@@ -1,4 +1,4 @@
-// Add or edit a customer: name + mobile (required), notes folded under "अधिक".
+// Add or edit a customer: name (required) + mobile (optional), notes folded under "अधिक".
 // Also used inline inside the order form (embedded) and as onboarding screen 3.
 import { useState, type FormEvent } from "react";
 import { useTranslation } from "react-i18next";
