@@ -116,3 +116,7 @@
 - Shows health (errors in 24 h, backups, shops active today, orders this week), 30-day activity chart, free-plan usage, and one card per shop: plan and days left, last opened / last change, phones logged in, counts, orders by status, which features they use, backup and errors. Plus recent errors and the latest activity feed.
 - Counts, times and error names only: no customer names, numbers or amounts (tested).
 - New: `error_log` table (server errors, crashes on the tailor's phone via `POST /api/client-error`, hourly-job failures; name + route only, 30 days, max 30 app errors a shop an hour). `sessions.last_seen_at` (written at most every 10 min). Index on `audit_log.at`. Migration `0012_admin_dashboard` (adds only).
+
+## 27 Dec 2026 — Stitch Art trial extended by 15 days
+- Pilot shop's trial had ended on 26 Dec (app read-only). In the live D1 its row was set to `plan = 'trial'`, `trial_ends_at` = 11 Jan 2027, 13:46 IST. That shop only; no code change.
+- `TRIAL_DAYS` stays 15 for new shops. The trial end date is stored per shop in the database, so changing that constant does not extend an existing shop.
