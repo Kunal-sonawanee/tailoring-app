@@ -4,7 +4,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { MeasureField, Measurements } from "../../shared/garments";
-import { formatMeasure, garmentByKey, measureKey, parseMeasure } from "../../shared/garments";
+import { fieldLabel, formatMeasure, garmentByKey, measureKey, parseMeasure } from "../../shared/garments";
 import type { CustomerDetail } from "../../shared/schemas";
 
 export type MeasureText = Partial<Record<MeasureField, string>>;
@@ -36,6 +36,7 @@ const BODY =
 const MARKS: Record<MeasureField, { d?: string; loop?: [number, number, number, number] }> = {
   length: { d: "M73 42 L73 118" },
   shoulder: { d: "M29 45 L91 45" },
+  upper_chest: { loop: [60, 51, 24, 3] },
   chest: { loop: [60, 62, 25, 4] },
   waist: { loop: [60, 86, 21, 3.5] },
   hip: { loop: [60, 114, 26, 4] },
@@ -119,7 +120,7 @@ export function MeasureGrid({
       <div className="w-[34%] max-w-48 shrink-0 rounded-2xl bg-gray-50 p-2">
         <div className="sticky top-20">
           <MeasureFigure fields={fields} active={active} onPick={(f) => inputs.current[f]?.focus()} />
-          {active && <p className="mt-1 text-center text-base font-semibold text-brand">{t(`fields.${active}`)}</p>}
+          {active && <p className="mt-1 text-center text-base font-semibold text-brand">{t(fieldLabel(active, fields))}</p>}
         </div>
       </div>
       <div className="flex min-w-0 flex-1 flex-col gap-2 md:grid md:grid-cols-2 md:content-start md:gap-x-6">
@@ -135,7 +136,7 @@ export function MeasureGrid({
                 active === f ? "font-semibold text-brand" : missing ? "font-medium text-red-700" : req ? "text-ink" : "text-muted"
               }`}
             >
-              {t(`fields.${f}`)}
+              {t(fieldLabel(f, fields))}
               {req && (
                 <span className="ml-0.5 font-bold text-red-600" aria-hidden="true">
                   *

@@ -4,7 +4,7 @@ import type { AuditAction, AuditChange, AuditItem } from "../shared/audit";
 import { formatDate, timeIST } from "../shared/dates";
 import { formatMoney } from "../shared/money";
 import { formatPhone } from "../shared/phone";
-import { formatMeasure } from "../shared/garments";
+import { fieldLabel, formatMeasure, garmentOfKey } from "../shared/garments";
 import { designValueText, garmentName } from "./garmentText";
 
 export function actionTitle(t: TFunction, action: AuditAction, entity: "order" | "customer"): string {
@@ -49,7 +49,7 @@ export function changeText(t: TFunction, c: AuditChange): string {
     case "measure": {
       const where = c.item ? itemText(t, c.item) : c.garment ? garmentKeyText(t, c.garment) : "";
       const v = (n: number | null) => (n === null ? none : formatMeasure(n));
-      return `${where ? `${where}: ` : ""}${t(`fields.${c.field}`)} ${arrow(v(c.from), v(c.to))}`;
+      return `${where ? `${where}: ` : ""}${t(fieldLabel(c.field, garmentOfKey(c.item?.garment ?? c.garment ?? "")?.fields))} ${arrow(v(c.from), v(c.to))}`;
     }
     case "design": {
       const v = (s: string | null) => (s === null ? none : designValueText(t, c.item.garment, c.option, s));

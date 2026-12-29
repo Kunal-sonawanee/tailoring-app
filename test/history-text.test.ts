@@ -49,7 +49,7 @@ describe("history in words", () => {
       "A: Blouse → Kurti",
       "A · Blouse: quantity 1 → 2",
       "A · Blouse: Length 14 → 14.5",
-      "Frock: Bust / Chest — → 34",
+      "Frock: Lower chest — → 34",
       "A · Blouse: Front neck Round → Meena leaf neck",
       "A · Blouse: Stitched by — → Ramesh",
       "A · Blouse: Fabric",

@@ -252,7 +252,9 @@
   "fields": {
     "length": "Length",
     "shoulder": "Shoulder",
-    "chest": "Bust / Chest",
+    "upper_chest": "Upper chest",
+    "lower_chest": "Lower chest",
+    "chest": "Chest",
     "waist": "Waist",
     "hip": "Hip",
     "sleeve_length": "Sleeve length",

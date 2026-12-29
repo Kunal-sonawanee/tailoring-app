@@ -6,7 +6,7 @@ import { lazy, Suspense, useEffect, useRef, useState, type RefObject } from "rea
 import { useTranslation } from "react-i18next";
 import type { CustomerDetail, OrderCreate, OrderDetail, OrderItem, OrderItemInput, OrderPatch, Staff } from "../../shared/schemas";
 import { MAX_PHOTOS } from "../../shared/schemas";
-import { garmentByKey, MAX_CUSTOM_TEXT, missingRequired, type MeasureField } from "../../shared/garments";
+import { fieldLabel, garmentByKey, MAX_CUSTOM_TEXT, missingRequired, type MeasureField } from "../../shared/garments";
 import { isValidDate, todayIST } from "../../shared/dates";
 import { assignLetters, itemNo } from "../../shared/orders";
 import { formatMoney } from "../../shared/money";
@@ -379,7 +379,7 @@ function OrderFormBody({
     if (!needsCount(n)) return;
     const what = [
       ...(n.name ? [t("orders.customName")] : []),
-      ...n.fields.map((f) => t(`fields.${f}`)),
+      ...n.fields.map((f) => t(fieldLabel(f, garmentByKey(d.garment)?.fields))),
       ...(n.any ? [t("orders.oneMeasure")] : []),
     ].join(", ");
     problems.push({ key: d.id, text: `${label(i)} · ${garmentName(t, d)}: ${what}`, go: () => open(d.id) });

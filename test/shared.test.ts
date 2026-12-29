@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { addDays, daysBetween, formatDate, isValidDate, todayIST } from "../shared/dates";
 import { formatPhone, normalizePhone } from "../shared/phone";
 import { formatMoney } from "../shared/money";
-import { ALL_FIELDS, GARMENTS, parseMeasure } from "../shared/garments";
+import { ALL_FIELDS, fieldLabel, GARMENTS, garmentByKey, missingRequired, parseMeasure } from "../shared/garments";
 import mr from "../src/locales/mr.json";
 
 describe("dates (Asia/Kolkata)", () => {
@@ -71,6 +71,19 @@ describe("parseMeasure", () => {
 });
 
 describe("garment templates", () => {
+  it("ladies' and custom clothes take upper + lower chest; a shirt keeps one chest", () => {
+    for (const k of ["blouse", "kurti", "custom"]) {
+      const { fields } = garmentByKey(k)!;
+      expect(fields.indexOf("chest"), k).toBe(fields.indexOf("upper_chest") + 1);
+      expect(fieldLabel("chest", fields)).toBe("fields.lower_chest");
+    }
+    const shirt = garmentByKey("shirt")!.fields;
+    expect(shirt).not.toContain("upper_chest");
+    expect(fieldLabel("chest", shirt)).toBe("fields.chest");
+    expect((mr.fields as Record<string, string>).lower_chest).toBeTruthy();
+    // Upper chest is optional, so orders from before the split can still be edited and saved.
+    expect(missingRequired("blouse", ["length", "shoulder", "chest", "waist"]).fields).toEqual([]);
+  });
   it("has 5 garments plus a named Custom one that shows every field", () => {
     expect(GARMENTS.map((g) => g.key)).toEqual(["blouse", "kurti", "salwar", "pant", "shirt", "custom"]);
     expect(GARMENTS.find((g) => g.key === "custom")!.fields).toEqual(ALL_FIELDS);

@@ -5,7 +5,7 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { OrderDetail, OrderItemView, Photo } from "../../shared/schemas";
 import { MAX_PHOTOS } from "../../shared/schemas";
-import { garmentByKey, type MeasureField } from "../../shared/garments";
+import { fieldLabel, garmentByKey, type MeasureField } from "../../shared/garments";
 import { itemNo, nextStatus, prevStatus, priority, waStageFor, type Status } from "../../shared/orders";
 import { formatDate } from "../../shared/dates";
 import { formatMoney } from "../../shared/money";
@@ -405,7 +405,7 @@ function ItemView({
           <dl className="grid grid-cols-2 gap-x-3 gap-y-1">
             {fields.map((f) => (
               <div key={f} className="flex items-baseline justify-between gap-2 border-b border-gray-100 py-1">
-                <dt className="truncate text-base text-muted">{t(`fields.${f}`)}</dt>
+                <dt className="truncate text-base text-muted">{t(fieldLabel(f, g?.fields))}</dt>
                 <dd className="text-[22px] font-semibold">{item.measurements[f]}</dd>
               </div>
             ))}

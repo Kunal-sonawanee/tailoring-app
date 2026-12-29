@@ -252,6 +252,8 @@
   "fields": {
     "length": "लांबी",
     "shoulder": "खांदा",
+    "upper_chest": "अप्पर चेस्ट",
+    "lower_chest": "लोअर चेस्ट",
     "chest": "छाती",
     "waist": "कंबर",
     "hip": "हिप",

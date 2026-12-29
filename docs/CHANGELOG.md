@@ -120,3 +120,7 @@
 ## 27 Dec 2026 — Stitch Art trial extended by 15 days
 - Pilot shop's trial had ended on 26 Dec (app read-only). In the live D1 its row was set to `plan = 'trial'`, `trial_ends_at` = 11 Jan 2027, 13:46 IST. That shop only; no code change.
 - `TRIAL_DAYS` stays 15 for new shops. The trial end date is stored per shop in the database, so changing that constant does not extend an existing shop.
+
+## 29 Dec 2026 — Upper chest + lower chest (Stitch Art's request)
+- Blouse, kurti and custom clothes: "Chest" is replaced by **अप्पर चेस्ट / Upper chest** (new, optional) and **लोअर चेस्ट / Lower chest** (required on blouse and kurti). Shirt keeps one "छाती / Chest".
+- Lower chest is the old measurement with a new label: its stored key stays `chest`, so saved numbers show under Lower chest. No migration. All shops get this.

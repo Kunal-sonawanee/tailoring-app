@@ -5,6 +5,7 @@
 export const UPPER_FIELDS = [
   "length",
   "shoulder",
+  "upper_chest",
   "chest",
   "waist",
   "hip",
@@ -51,7 +52,7 @@ export const GARMENTS: readonly Garment[] = [
   {
     key: "blouse",
     area: "top",
-    fields: ["length", "shoulder", "chest", "waist", "sleeve_length", "sleeve_round", "armhole", "front_neck", "back_neck"],
+    fields: ["length", "shoulder", "upper_chest", "chest", "waist", "sleeve_length", "sleeve_round", "armhole", "front_neck", "back_neck"],
     required: ["length", "shoulder", "chest", "waist"],
     design: [
       { key: "front_neck", values: FRONT_NECK, art: "neck" },
@@ -64,7 +65,7 @@ export const GARMENTS: readonly Garment[] = [
   {
     key: "kurti",
     area: "long_top",
-    fields: ["length", "shoulder", "chest", "waist", "hip", "sleeve_length", "sleeve_round", "armhole", "front_neck"],
+    fields: ["length", "shoulder", "upper_chest", "chest", "waist", "hip", "sleeve_length", "sleeve_round", "armhole", "front_neck"],
     required: ["length", "shoulder", "chest", "waist", "hip"],
     design: [
       { key: "neck", values: ["round", "v", "u", "square", "boat", "collar", "mandarin", "keyhole"], art: "neck" },
@@ -152,6 +153,14 @@ export function missingRequired(garment: string, filled: readonly string[]): { f
   const g = garmentByKey(garment);
   if (!g) return { fields: [], any: false };
   return { fields: g.required.filter((f) => !filled.includes(f)), any: !g.required.length && !filled.length };
+}
+
+/**
+ * Label key (fields.<…>) for a measurement. Clothes that take two chest measurements show "chest" as
+ * "Lower chest"; its stored key stays "chest", so numbers saved before the split still show.
+ */
+export function fieldLabel(f: string, fields: readonly MeasureField[] = []): string {
+  return `fields.${f === "chest" && fields.includes("upper_chest") ? "lower_chest" : f}`;
 }
 
 export function garmentByKey(key: string): Garment | undefined {
