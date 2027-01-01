@@ -124,3 +124,7 @@
 ## 29 Dec 2026 — Upper chest + lower chest (Stitch Art's request)
 - Blouse, kurti and custom clothes: "Chest" is replaced by **अप्पर चेस्ट / Upper chest** (new, optional) and **लोअर चेस्ट / Lower chest** (required on blouse and kurti). Shirt keeps one "छाती / Chest".
 - Lower chest is the old measurement with a new label: its stored key stays `chest`, so saved numbers show under Lower chest. No migration. All shops get this.
+
+## 1 Jan 2027 — Camera button + back measurement
+- Sketch and fabric photos (new order + order page): two buttons, **कॅमेरा / Camera** (opens the back camera) and **गॅलरी / Gallery**. Before, newer Android phones opened only the gallery. The shop logo stays one button.
+- New optional measurement **मागची पाठ / Back** (stored key `back`), last on blouse and kurti, and under Back neck on custom clothes. No migration.

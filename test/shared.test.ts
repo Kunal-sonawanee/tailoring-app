@@ -84,6 +84,14 @@ describe("garment templates", () => {
     // Upper chest is optional, so orders from before the split can still be edited and saved.
     expect(missingRequired("blouse", ["length", "shoulder", "chest", "waist"]).fields).toEqual([]);
   });
+  it("ladies' and custom clothes take the back, right under the neck, and it's optional", () => {
+    for (const k of ["blouse", "kurti", "custom"]) {
+      const { fields, required } = garmentByKey(k)!;
+      expect(fields.indexOf("back"), k).toBe(fields.indexOf(k === "kurti" ? "front_neck" : "back_neck") + 1);
+      expect(required).not.toContain("back");
+    }
+    expect((mr.fields as Record<string, string>).back).toBe("मागची पाठ");
+  });
   it("has 5 garments plus a named Custom one that shows every field", () => {
     expect(GARMENTS.map((g) => g.key)).toEqual(["blouse", "kurti", "salwar", "pant", "shirt", "custom"]);
     expect(GARMENTS.find((g) => g.key === "custom")!.fields).toEqual(ALL_FIELDS);

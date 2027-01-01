@@ -14,6 +14,7 @@ export const UPPER_FIELDS = [
   "armhole",
   "front_neck",
   "back_neck",
+  "back",
   "neck_round",
 ] as const;
 
@@ -52,7 +53,7 @@ export const GARMENTS: readonly Garment[] = [
   {
     key: "blouse",
     area: "top",
-    fields: ["length", "shoulder", "upper_chest", "chest", "waist", "sleeve_length", "sleeve_round", "armhole", "front_neck", "back_neck"],
+    fields: ["length", "shoulder", "upper_chest", "chest", "waist", "sleeve_length", "sleeve_round", "armhole", "front_neck", "back_neck", "back"],
     required: ["length", "shoulder", "chest", "waist"],
     design: [
       { key: "front_neck", values: FRONT_NECK, art: "neck" },
@@ -65,7 +66,7 @@ export const GARMENTS: readonly Garment[] = [
   {
     key: "kurti",
     area: "long_top",
-    fields: ["length", "shoulder", "upper_chest", "chest", "waist", "hip", "sleeve_length", "sleeve_round", "armhole", "front_neck"],
+    fields: ["length", "shoulder", "upper_chest", "chest", "waist", "hip", "sleeve_length", "sleeve_round", "armhole", "front_neck", "back"],
     required: ["length", "shoulder", "chest", "waist", "hip"],
     design: [
       { key: "neck", values: ["round", "v", "u", "square", "boat", "collar", "mandarin", "keyhole"], art: "neck" },

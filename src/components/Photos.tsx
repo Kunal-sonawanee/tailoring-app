@@ -6,33 +6,65 @@ import { Icon } from "./icons";
 
 export type PendingPhoto = { blob: Blob; url: string; kind: "fabric" | "sketch"; /** set for a drawing of one design option ("own" design) */ designKey?: string };
 
-/** Opens the camera or gallery. Shows "wait" while the photo is being shrunk. */
-export function AddPhotoButton({ label, onFile }: { label: string; onFile: (f: File) => Promise<void> }) {
-  const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
+/** One "pick a photo" button. `camera` opens the phone's back camera directly; without it the phone shows its gallery. */
+function PhotoInput({ label, icon, camera, disabled, onPick }: { label: string; icon: "camera" | "image"; camera?: boolean; disabled: boolean; onPick: (f: File) => void }) {
   return (
     <label
       className={`flex min-h-12 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-dashed border-gray-400 bg-white px-3 text-lg font-medium ${
-        busy ? "opacity-50" : ""
+        disabled ? "opacity-50" : ""
       }`}
     >
-      <Icon name="camera" />
-      {busy ? t("common.loading") : label}
+      <Icon name={icon} />
+      {label}
       <input
         type="file"
         accept="image/*"
+        capture={camera ? "environment" : undefined}
         className="sr-only"
-        disabled={busy}
-        onChange={async (e) => {
+        disabled={disabled}
+        onChange={(e) => {
           const f = e.target.files?.[0];
           e.target.value = "";
-          if (!f) return;
-          setBusy(true);
-          await onFile(f);
-          setBusy(false);
+          if (f) onPick(f);
         }}
       />
     </label>
+  );
+}
+
+/** Runs onFile and says when it's busy (the photo is being shrunk or sent). */
+function useBusyFile(onFile: (f: File) => Promise<void>) {
+  const [busy, setBusy] = useState(false);
+  const pick = async (f: File) => {
+    setBusy(true);
+    try {
+      await onFile(f);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return { busy, pick };
+}
+
+/** A single button for a picture that's already on the phone (the shop's logo). */
+export function AddPhotoButton({ label, onFile }: { label: string; onFile: (f: File) => Promise<void> }) {
+  const { t } = useTranslation();
+  const { busy, pick } = useBusyFile(onFile);
+  return <PhotoInput label={busy ? t("common.loading") : label} icon="image" disabled={busy} onPick={pick} />;
+}
+
+/**
+ * Camera + Gallery side by side. Two buttons because newer Android phones open only the gallery for a plain
+ * image input; the camera needs its own input with `capture`.
+ */
+export function AddPhotoButtons({ onFile }: { onFile: (f: File) => Promise<void> }) {
+  const { t } = useTranslation();
+  const { busy, pick } = useBusyFile(onFile);
+  return (
+    <div className="flex gap-2">
+      <PhotoInput label={busy ? t("common.loading") : t("photo.camera")} icon="camera" camera disabled={busy} onPick={pick} />
+      <PhotoInput label={t("photo.gallery")} icon="image" disabled={busy} onPick={pick} />
+    </div>
   );
 }
 

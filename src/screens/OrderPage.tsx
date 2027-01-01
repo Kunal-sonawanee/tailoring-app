@@ -19,7 +19,7 @@ import { BAR, PriorityWord, STATUS_CHIP, STATUS_DOT } from "../components/OrderR
 import { Avatar } from "./Customers";
 import { DesignArt, GarmentArt } from "../components/DesignArt";
 import { DrawPad } from "../components/DrawPad";
-import { AddPhotoButton, PhotoViewer, Thumbs } from "../components/Photos";
+import { AddPhotoButtons, PhotoViewer, Thumbs } from "../components/Photos";
 import { designValueText, garmentName, isOwnDesign, itemsText } from "../garmentText";
 import { sendWhatsApp } from "../whatsapp";
 import { useApi, clearApiCache } from "../useApi";
@@ -417,16 +417,16 @@ function ItemView({
         <h3 className="text-lg font-semibold">{t("orders.sketch")}</h3>
         <PhotoThumbs photos={sketches} onDelete={onDelete} />
         {canAdd && (
-          <div className="flex gap-2">
+          <div className="flex flex-col gap-2">
             <button
               type="button"
               onClick={() => onDraw()}
-              className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-brand bg-white text-lg font-medium text-brand"
+              className="flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-brand bg-white text-lg font-medium text-brand"
             >
               <Icon name="pen" />
               {t("orders.draw")}
             </button>
-            <AddPhotoButton label={t("orders.addPhoto")} onFile={(f) => onPhoto("sketch", f)} />
+            <AddPhotoButtons onFile={(f) => onPhoto("sketch", f)} />
           </div>
         )}
       </div>
@@ -434,7 +434,7 @@ function ItemView({
       <div className="flex flex-col gap-2">
         <h3 className="text-lg font-semibold">{t("orders.fabric")}</h3>
         <PhotoThumbs photos={fabrics} onDelete={onDelete} />
-        {canAdd && <AddPhotoButton label={t("orders.addPhoto")} onFile={(f) => onPhoto("fabric", f)} />}
+        {canAdd && <AddPhotoButtons onFile={(f) => onPhoto("fabric", f)} />}
       </div>
     </section>
   );

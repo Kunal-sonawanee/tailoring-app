@@ -126,7 +126,6 @@
     "measurements": "Measurements",
     "quantity": "Quantity",
     "photos": "Photos",
-    "addPhoto": "Photo",
     "notes": "Notes",
     "dueDate": "Due date",
     "total": "Total ₹",
@@ -231,6 +230,8 @@
     "soon": "Soon"
   },
   "photo": {
+    "camera": "Camera",
+    "gallery": "Gallery",
     "fabric": "Fabric",
     "sketch": "Sketch",
     "reference": "Reference",
@@ -262,6 +263,7 @@
     "armhole": "Armhole",
     "front_neck": "Front neck",
     "back_neck": "Back neck",
+    "back": "Back",
     "neck_round": "Neck round",
     "bottom_length": "Length",
     "bottom_waist": "Waist",

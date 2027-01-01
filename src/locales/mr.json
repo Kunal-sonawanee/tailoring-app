@@ -126,7 +126,6 @@
     "measurements": "माप",
     "quantity": "नग",
     "photos": "फोटो",
-    "addPhoto": "फोटो",
     "notes": "टीप",
     "dueDate": "देण्याची तारीख",
     "total": "एकूण ₹",
@@ -231,6 +230,8 @@
     "soon": "लवकर"
   },
   "photo": {
+    "camera": "कॅमेरा",
+    "gallery": "गॅलरी",
     "fabric": "कापड",
     "sketch": "स्केच",
     "reference": "नमुना",
@@ -262,6 +263,7 @@
     "armhole": "आर्महोल",
     "front_neck": "पुढचा गळा",
     "back_neck": "मागचा गळा",
+    "back": "मागची पाठ",
     "neck_round": "गळा गोल",
     "bottom_length": "लांबी",
     "bottom_waist": "कंबर",

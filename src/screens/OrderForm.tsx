@@ -23,7 +23,7 @@ import { ask } from "../components/Confirm";
 import { GarmentArt } from "../components/DesignArt";
 import { DrawPad } from "../components/DrawPad";
 import { GarmentSheet, type GarmentPick } from "../components/GarmentSheet";
-import { AddPhotoButton, PhotoViewer, Thumbs, type PendingPhoto } from "../components/Photos";
+import { AddPhotoButtons, PhotoViewer, Thumbs, type PendingPhoto } from "../components/Photos";
 import { Reveal } from "../components/Reveal";
 import { Avatar, CustomerList, SearchBox } from "./Customers";
 import { CustomerFormBody } from "./CustomerForm";
@@ -901,16 +901,16 @@ function ItemCard({
             <p className="text-base text-muted">{t("orders.sketchHint")}</p>
             <Thumbs items={thumbs("sketch")} onRemove={removePhoto} />
             {canAddPhoto && (
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2">
                 <button
                   type="button"
                   onClick={onDraw}
-                  className="flex min-h-12 flex-1 items-center justify-center gap-2 rounded-xl border-2 border-brand bg-white text-lg font-medium text-brand"
+                  className="flex min-h-12 items-center justify-center gap-2 rounded-xl border-2 border-brand bg-white text-lg font-medium text-brand"
                 >
                   <Icon name="pen" />
                   {t("orders.draw")}
                 </button>
-                <AddPhotoButton label={t("orders.addPhoto")} onFile={(f) => onPhoto("sketch", f)} />
+                <AddPhotoButtons onFile={(f) => onPhoto("sketch", f)} />
               </div>
             )}
           </div>
@@ -919,7 +919,7 @@ function ItemCard({
           <div className="flex flex-col gap-2">
             <h3 className="text-lg font-semibold">{t("orders.fabric")}</h3>
             <Thumbs items={thumbs("fabric")} onRemove={removePhoto} />
-            {canAddPhoto && <AddPhotoButton label={t("orders.addPhoto")} onFile={(f) => onPhoto("fabric", f)} />}
+            {canAddPhoto && <AddPhotoButtons onFile={(f) => onPhoto("fabric", f)} />}
           </div>
 
           {/* Who stitches this cloth. Someone who has left still shows if already tagged. */}
